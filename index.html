@@ -2,2247 +2,1288 @@
 <html lang="zh-Hant-HK">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>智能雪櫃 Smart Fridge</title>
-
-  <!-- Tailwind CSS -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>智能雪櫃</title>
   <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Google Fonts: Inter & Noto Sans TC -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
-
-  <!-- High-Accuracy 1D Barcode Engines: ZBar WASM Polyfill + Quagga2 Fallback -->
-  <script defer src="https://cdn.jsdelivr.net/npm/barcode-detector@2.2.4/dist/umd/pure.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js"></script>
-
-  <!-- TensorFlow.js & Teachable Machine for AI Food Recognition -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4/dist/knn-classifier.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
-
   <style>
-    body {
-      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
-      -webkit-tap-highlight-color: transparent;
-    }
-    /* Custom subtle scrollbar */
+    body { font-family: "PingFang HK", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; -webkit-tap-highlight-color: transparent; }
+    @keyframes scanLaser { 0%, 100% { top: 14%; opacity: .65; } 50% { top: 82%; opacity: 1; } }
+    .laser-line { animation: scanLaser 1.8s ease-in-out infinite; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    /* Laser scanning animation */
-    @keyframes scanLaser {
-      0%, 100% { top: 15%; opacity: 0.6; }
-      50% { top: 82%; opacity: 1; }
-    }
-    .laser-line {
-      animation: scanLaser 1.8s ease-in-out infinite;
-    }
+    .no-scrollbar { scrollbar-width: none; }
   </style>
 </head>
-        <!-- SUB-TAB 1: BARCODE SCANNER (UPGRADED ZBAR WASM + QUAGGA2) -->
+<body class="min-h-dvh bg-slate-100 text-slate-900">
+  <div class="relative mx-auto flex min-h-dvh w-full max-w-[460px] flex-col bg-slate-50 shadow-xl">
+    <header class="sticky top-0 z-20 border-b border-sky-100 bg-white/95 px-4 py-3 backdrop-blur">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-[11px] font-semibold tracking-wide text-sky-600">SMART FRIDGE</p>
+          <h1 class="text-lg font-extrabold">智能雪櫃</h1>
+        </div>
+        <div class="flex gap-1.5">
+          <button id="btn-open-db" type="button" class="rounded-xl border border-sky-100 px-2.5 py-1.5 text-xs font-bold text-slate-700">食品庫</button>
+          <button id="btn-open-dev" type="button" class="rounded-xl border border-sky-100 px-2.5 py-1.5 text-xs font-bold text-slate-700">設定</button>
+        </div>
+      </div>
+      <button id="btn-sync-status" type="button" class="mt-2 flex items-center gap-2 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+        <span id="sync-dot" class="size-2 rounded-full bg-slate-400"></span>
+        <span id="sync-text">本機模式</span>
+      </button>
+    </header>
+
+    <main class="flex-1 overflow-y-auto px-4 py-4 pb-28">
+      <section id="view-input" class="space-y-3">
+        <div class="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 shadow-sm">
+          <button type="button" data-input-tab="barcode" class="input-tab-btn rounded-xl bg-sky-500 py-2.5 text-xs font-semibold text-white shadow-sm">條碼</button>
+          <button type="button" data-input-tab="ai" class="input-tab-btn rounded-xl py-2.5 text-xs font-semibold text-slate-600">AI</button>
+          <button type="button" data-input-tab="manual" class="input-tab-btn rounded-xl py-2.5 text-xs font-semibold text-slate-600">手動</button>
+        </div>
+
         <div id="panel-barcode" class="space-y-3">
-          <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-100 space-y-3">
+          <section class="space-y-3 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
             <div class="flex items-center justify-between gap-2">
               <div>
-                <h2 class="text-sm font-bold text-slate-800">高準度條碼掃描器</h2>
-                <p class="text-[11px] text-slate-500">ZBar WASM / 原生硬體加速 (EAN-13/8, UPC, CODE-128)</p>
+                <h2 class="text-sm font-bold">高準度條碼掃描</h2>
+                <p class="text-[11px] text-slate-500">原生鏡頭或 ZXing（EAN-13/8、UPC、CODE-128）</p>
               </div>
-              <button id="btn-toggle-barcode-cam" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold shadow-sm transition active:scale-95 shrink-0">
-                開啟鏡頭
-              </button>
+              <button id="btn-toggle-barcode-cam" type="button" class="shrink-0 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-white">開啟鏡頭</button>
             </div>
-
-            <!-- Live Engine Telemetry Bar -->
-            <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-100 text-[11px] font-mono text-slate-600">
+            <div class="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-1.5 font-mono text-[11px] text-slate-600">
               <span id="bc-engine-status" class="truncate">引擎：待機中</span>
-              <span id="bc-fps-status" class="text-sky-600 font-bold shrink-0 ml-2">已掃描 0 幀</span>
+              <span id="bc-fps-status" class="ml-2 shrink-0 font-bold text-sky-600">已掃描 0 幀</span>
             </div>
-
-            <!-- Scanner Viewport -->
-            <div id="barcode-reader-wrap" class="relative bg-slate-900 rounded-xl overflow-hidden aspect-[16/10] flex items-center justify-center">
-              <video id="barcode-video" autoplay playsinline muted class="hidden w-full h-full object-cover origin-center transition-transform duration-150"></video>
-
-              <!-- Aiming Reticle & Laser -->
-              <div id="barcode-overlay" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div class="w-[82%] h-[56%] border-2 border-sky-400/90 rounded-xl relative shadow-[0_0_0_9999px_rgba(15,23,42,0.42)]">
-                  <div class="laser-line absolute left-2 right-2 h-0.5 bg-rose-500 shadow-[0_0_8px_#f43f5e]"></div>
-                  <span class="absolute -bottom-6 left-0 right-0 text-center text-[10px] text-sky-200 font-medium">請將條碼水平置於框內（離太近可拉動下方變焦）</span>
+            <div class="relative flex aspect-[16/10] items-center justify-center overflow-hidden rounded-xl bg-slate-900">
+              <video id="barcode-video" autoplay playsinline muted class="hidden h-full w-full origin-center object-cover"></video>
+              <div id="barcode-overlay" class="pointer-events-none absolute inset-0 hidden items-center justify-center">
+                <div class="relative h-[56%] w-[82%] rounded-xl border-2 border-sky-400/90 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]">
+                  <div class="laser-line absolute right-2 left-2 h-0.5 bg-rose-500 shadow-[0_0_8px_#f43f5e]"></div>
+                  <span class="absolute right-0 -bottom-6 left-0 text-center text-[10px] font-medium text-sky-200">將條碼水平放進框內。太遠就拉高變焦。</span>
                 </div>
               </div>
-
-              <div id="barcode-placeholder" class="text-center p-4 text-slate-400">
-                <div class="text-3xl mb-1">📷</div>
-                <p class="text-xs font-medium text-slate-300">按「開啟鏡頭」實時掃描，或按下方「影相即掃」</p>
-                <p class="text-[11px] text-slate-500 mt-0.5">支援模糊、微斜及超市細條碼高速解碼</p>
+              <div id="barcode-placeholder" class="px-4 text-center text-slate-400">
+                <div class="mb-1 text-3xl">📷</div>
+                <p class="text-xs font-medium text-slate-300">按「開啟鏡頭」即時掃描，或用「影相即掃」</p>
+                <p class="mt-0.5 text-[11px] text-slate-500">檢查碼唔啱會當無效讀數</p>
               </div>
             </div>
-
-            <!-- Camera Controls: Lens Switch, Zoom Slider, Torch, Photo Capture -->
-            <div id="bc-cam-controls" class="hidden space-y-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+            <div id="bc-cam-controls" class="hidden space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
               <div class="flex items-center gap-2">
-                <select id="bc-camera-select" class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 truncate">
-                  <option value="">預設後置鏡頭</option>
-                </select>
-                <button id="btn-bc-torch" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold border border-amber-200">
-                  🔦 補光燈
-                </button>
+                <select id="bc-camera-select" class="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs"></select>
+                <button id="btn-bc-torch" type="button" class="hidden h-9 shrink-0 rounded-lg border border-amber-200 bg-amber-100 px-2.5 text-xs font-bold text-amber-800">🔦 補光燈</button>
               </div>
-              <div class="flex items-center gap-2.5 px-1">
-                <span class="text-[11px] font-semibold text-slate-600 shrink-0">🔍 變焦放大</span>
-                <input id="bc-zoom-slider" type="range" min="1" max="3" step="0.1" value="1" class="flex-1 accent-sky-500 h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
-                <span id="bc-zoom-label" class="text-[11px] font-mono font-bold text-sky-600 w-8 text-right">1.0x</span>
+              <div class="flex items-center gap-2 px-1">
+                <span class="shrink-0 text-[11px] font-semibold text-slate-600">變焦</span>
+                <input id="bc-zoom-slider" type="range" min="1" max="3" step="0.1" value="1" class="flex-1 accent-sky-500" />
+                <span id="bc-zoom-label" class="w-10 text-right font-mono text-[11px] font-bold text-sky-600">1.0x</span>
               </div>
             </div>
-
-            <!-- Photo Instant Decode Button (100% Macro Focus Guarantee) -->
-            <div class="flex gap-2">
-              <label class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold text-center cursor-pointer transition active:scale-[0.99] flex items-center justify-center gap-1.5">
-                <span>📸 影相即掃（微距自動對焦必中）</span>
-                <input id="input-barcode-photo" type="file" accept="image/*" capture="environment" class="hidden" />
-              </label>
-            </div>
-
-            <!-- Quick Test & Manual Barcode Input -->
-            <div class="pt-1 space-y-2 border-t border-slate-100">
+            <label class="flex h-11 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-700">
+              📸 影相即掃（手機相機自動對焦）
+              <input id="input-barcode-photo" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+            <button id="btn-sample-barcode" type="button" class="w-full text-center text-[11px] font-medium text-sky-600 underline">用內置雀巢咖啡條碼圖測試解碼</button>
+            <div class="space-y-2 border-t border-slate-100 pt-2">
               <div class="flex gap-2">
-                <input id="input-barcode-manual" type="text" inputmode="numeric" placeholder="手動輸入或貼上條碼號碼..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400" />
-                <button id="btn-barcode-lookup" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition">
-                  查詢
-                </button>
+                <input id="input-barcode-manual" inputmode="numeric" placeholder="手動輸入或貼上條碼號碼..." class="h-10 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs" />
+                <button id="btn-barcode-lookup" type="button" class="rounded-xl bg-slate-800 px-3.5 text-xs font-semibold text-white">查詢</button>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[11px] text-slate-400">快速測試：</span>
-                <button type="button" data-test-barcode="4890008500314" class="btn-test-barcode px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-medium border border-sky-200 transition">
-                  雀巢咖啡 (4890008500314)
-                </button>
-                <button type="button" data-test-barcode="9421903788153" class="btn-test-barcode px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-medium border border-sky-200 transition">
-                  Rockit 蘋果 (9421903788153)
-                </button>
+                <button type="button" data-test-barcode="4890008500314" class="btn-test-barcode rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700">雀巢咖啡 (4890008500314)</button>
+                <button type="button" data-test-barcode="9421903788153" class="btn-test-barcode rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700">Rockit 蘋果 (9421903788153)</button>
               </div>
             </div>
-          </div>
+          </section>
 
-          <!-- Barcode Matched Card -->
-          <div id="barcode-result-card" class="hidden bg-white rounded-2xl p-4 shadow-sm border-2 border-sky-400 space-y-3">
-            <div class="flex items-start justify-between">
+          <section id="barcode-result-card" class="hidden space-y-3 rounded-2xl border-2 border-sky-400 bg-white p-4 shadow-sm">
+            <div class="flex items-start justify-between gap-3">
               <div>
-                <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[11px] font-bold mb-1">✓ 已對應食品庫</span>
-                <h3 id="bc-food-name" class="text-lg font-bold text-slate-900"></h3>
-                <p id="bc-code-display" class="text-xs text-slate-500 font-mono"></p>
+                <span class="mb-1 inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">已對應食品庫</span>
+                <h3 id="bc-food-name" class="text-lg font-bold"></h3>
+                <p id="bc-code-display" class="font-mono text-xs text-slate-500"></p>
               </div>
               <div class="text-right">
-                <span class="text-[11px] text-slate-400 block">參考保存期</span>
+                <span class="block text-[11px] text-slate-400">參考保存期</span>
                 <span id="bc-shelf-days" class="text-sm font-bold text-sky-600"></span>
               </div>
             </div>
-
-            <div class="grid grid-cols-2 gap-2.5 bg-sky-50/70 p-3 rounded-xl text-xs">
-              <div>
-                <span class="text-slate-500 block mb-0.5">輸入日期</span>
-                <span id="bc-input-date" class="font-bold text-slate-800"></span>
-              </div>
-              <div>
-                <span class="text-slate-500 block mb-0.5">預計過期日</span>
-                <input id="bc-expiry-date" type="date" class="w-full bg-white border border-sky-200 rounded-lg px-2 py-1 font-bold text-rose-600 text-xs" />
-              </div>
+            <div class="grid grid-cols-2 gap-2.5 rounded-xl bg-sky-50 p-3 text-xs">
+              <div><span class="mb-0.5 block text-slate-500">輸入日期</span><span id="bc-input-date" class="font-bold"></span></div>
+              <div><span class="mb-0.5 block text-slate-500">預計過期日</span><input id="bc-expiry-date" type="date" class="h-8 w-full rounded-lg border border-sky-200 bg-white px-2 font-bold text-rose-600" /></div>
             </div>
-
             <div class="flex items-center gap-3">
-              <div class="flex items-center bg-slate-100 rounded-xl p-1">
-                <button id="bc-qty-minus" type="button" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700 active:scale-95">-</button>
-                <span id="bc-qty-val" class="w-10 text-center font-bold text-slate-900">1</span>
-                <button id="bc-qty-plus" type="button" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700 active:scale-95">+</button>
+              <div class="flex items-center rounded-xl bg-slate-100 p-1">
+                <button id="bc-qty-minus" type="button" class="size-9 rounded-lg bg-white font-bold">−</button>
+                <span id="bc-qty-val" class="w-10 text-center text-sm font-bold">1</span>
+                <button id="bc-qty-plus" type="button" class="size-9 rounded-lg bg-white font-bold">+</button>
               </div>
-              <button id="btn-bc-submit" type="button" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-sm shadow-md shadow-sky-200 transition active:scale-[0.98]">
-                加入雪櫃並同步
-              </button>
+              <button id="btn-bc-submit" type="button" class="h-12 flex-1 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-sm font-bold text-white">加入雪櫃並同步</button>
             </div>
-          </div>
+          </section>
 
-          <!-- Barcode Not Found: Map Existing Food OR Register New Food -->
-          <div id="barcode-notfound-card" class="hidden bg-white rounded-2xl p-4 shadow-sm border-2 border-amber-300 space-y-3">
+          <section id="barcode-notfound-card" class="hidden space-y-3 rounded-2xl border-2 border-amber-300 bg-white p-4 shadow-sm">
             <div>
-              <span class="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold mb-1">🎉 成功掃描條碼（食品庫未登記）</span>
-              <p class="text-xs text-slate-600">掃到條碼：<span id="bc-unknown-code" class="font-mono font-bold text-sm text-slate-900 bg-amber-50 px-1.5 py-0.5 rounded"></span></p>
-              <p class="text-[11px] text-slate-500 mt-1">請揀選食品庫現有食物綁定，或直接輸入新食物名稱：</p>
+              <span class="mb-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">掃到條碼，食品庫未登記</span>
+              <p class="text-xs">條碼：<span id="bc-unknown-code" class="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-sm font-bold"></span></p>
+              <p class="mt-1 text-[11px] text-slate-500">揀現有食物綁定，或輸入新名稱。綁定留在這部裝置。</p>
             </div>
-
-            <div>
-              <label class="text-[11px] font-semibold text-slate-600 block mb-1">快速揀選現有食品庫食物</label>
-              <select id="bc-map-existing-select" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
-                <option value="">-- 或於下方自行輸入新食物名稱 --</option>
-              </select>
-            </div>
-
+            <label class="block text-[11px] font-semibold text-slate-600">快速揀選現有食品
+              <select id="bc-map-existing-select" class="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"></select>
+            </label>
             <div class="grid grid-cols-3 gap-2">
-              <div class="col-span-2">
-                <label class="text-[11px] font-semibold text-slate-600 block mb-1">食物名稱</label>
-                <input id="bc-new-name" type="text" placeholder="例如：維他奶" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />
-              </div>
-              <div>
-                <label class="text-[11px] font-semibold text-slate-600 block mb-1">保存期(日)</label>
-                <input id="bc-new-days" type="number" min="1" value="7" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />
-              </div>
+              <label class="col-span-2 block text-[11px] font-semibold">食物名稱
+                <input id="bc-new-name" placeholder="例如：維他奶" class="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs" />
+              </label>
+              <label class="block text-[11px] font-semibold">保存期(日)
+                <input id="bc-new-days" type="number" min="1" value="7" class="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs" />
+              </label>
             </div>
-            <button id="btn-bc-register" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm transition active:scale-[0.98]">
-              綁定此條碼並立即帶入
-            </button>
-          </div>
+            <button id="btn-bc-register" type="button" class="h-10 w-full rounded-xl bg-amber-500 text-xs font-bold text-white">綁定此條碼並立即帶入</button>
+          </section>
         </div>
 
-        <!-- SUB-TAB 2: AI CAMERA RECOGNITION -->
         <div id="panel-ai" class="hidden space-y-3">
-          <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-100 space-y-3">
-            <div class="flex items-center justify-between">
+          <section class="space-y-3 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
               <div>
-                <h2 class="text-sm font-bold text-slate-800">AI 鏡頭辨認食物</h2>
-                <p id="ai-engine-badge" class="text-[11px] text-sky-600 font-medium">尚未載入模型（請至開發者模式設定）</p>
+                <h2 class="text-sm font-bold">AI 鏡頭辨認食物</h2>
+                <p id="ai-engine-badge" class="text-[11px] font-medium text-sky-600">尚未載入模型（請到設定）</p>
               </div>
-              <button id="btn-toggle-ai-cam" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold shadow-sm transition active:scale-95">
-                開啟 AI 鏡頭
-              </button>
+              <button id="btn-toggle-ai-cam" type="button" class="rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-white">開啟 AI 鏡頭</button>
             </div>
-
-            <div class="relative bg-slate-900 rounded-xl overflow-hidden aspect-[4/3] flex items-center justify-center">
-              <video id="ai-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
-              <img id="ai-uploaded-preview" alt="AI Preview" class="hidden w-full h-full object-contain bg-slate-950" />
-              <div id="ai-placeholder" class="text-center p-4 text-slate-400">
-                <div class="text-3xl mb-1">🤖</div>
+            <div class="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-slate-900">
+              <video id="ai-video" autoplay playsinline muted class="hidden h-full w-full object-cover"></video>
+              <img id="ai-uploaded-preview" alt="已上載的食物相片" class="hidden h-full w-full bg-slate-950 object-contain" />
+              <div id="ai-placeholder" class="px-4 text-center text-slate-400">
+                <div class="mb-1 text-3xl">🤖</div>
                 <p class="text-xs">支援 Teachable Machine 或內置 KNN 模型</p>
-                <p class="text-[11px] text-slate-500 mt-1">請先按右上角「⚙️ 開發者」載入或訓練模型</p>
               </div>
-              <!-- Live Prediction Overlay -->
-              <div id="ai-overlay" class="hidden absolute bottom-2 left-2 right-2 bg-slate-900/80 backdrop-blur-sm text-white px-3 py-2 rounded-xl flex items-center justify-between">
-                <div>
-                  <span class="text-[10px] text-sky-300 block">辨認結果</span>
-                  <span id="ai-live-label" class="text-sm font-bold">辨認中...</span>
-                </div>
-                <span id="ai-live-conf" class="text-xs font-mono bg-sky-500/30 text-sky-200 px-2 py-1 rounded-lg">0%</span>
+              <div id="ai-overlay" class="absolute right-2 bottom-2 left-2 hidden items-center justify-between rounded-xl bg-slate-900/80 px-3 py-2 text-white">
+                <div><span class="block text-[10px] text-sky-300">辨認結果</span><span id="ai-live-label" class="text-sm font-bold">辨認中...</span></div>
+                <span id="ai-live-conf" class="rounded-lg bg-sky-500/30 px-2 py-1 font-mono text-xs text-sky-200">0%</span>
               </div>
             </div>
-
             <div class="grid grid-cols-2 gap-2">
-              <button id="btn-ai-capture" type="button" disabled class="py-2.5 rounded-xl bg-slate-200 text-slate-400 font-bold text-xs transition disabled:cursor-not-allowed">
-                鎖定鏡頭食物
-              </button>
-              <label class="py-2.5 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs text-center cursor-pointer transition">
-                🖼️ 上載相片辨認
+              <button id="btn-ai-capture" type="button" disabled class="h-11 rounded-xl bg-slate-200 text-xs font-bold text-slate-400">鎖定鏡頭食物</button>
+              <label class="flex h-11 cursor-pointer items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-xs font-bold text-sky-700">上載相片辨認
                 <input id="input-ai-photo" type="file" accept="image/*" class="hidden" />
               </label>
             </div>
-          </div>
-
-          <!-- Barcode Matched Card -->
-          <div id="barcode-result-card" class="hidden bg-white rounded-2xl p-4 shadow-sm border-2 border-sky-400 space-y-3">
+          </section>
+          <section id="ai-result-card" class="hidden space-y-3 rounded-2xl border-2 border-sky-400 bg-white p-4">
             <div class="flex items-start justify-between">
               <div>
-                <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[11px] font-bold mb-1">✓ 已對應食品庫</span>
-                <h3 id="bc-food-name" class="text-lg font-bold text-slate-900"></h3>
-                <p id="bc-code-display" class="text-xs text-slate-500 font-mono"></p>
+                <span class="mb-1 inline-block rounded-md bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-700">AI 已辨認</span>
+                <h3 id="ai-food-name" class="text-lg font-bold"></h3>
               </div>
-              <div class="text-right">
-                <span class="text-[11px] text-slate-400 block">參考保存期</span>
-                <span id="bc-shelf-days" class="text-sm font-bold text-sky-600"></span>
-              </div>
+              <div class="text-right"><span class="block text-[11px] text-slate-400">食品庫保存期</span><span id="ai-shelf-days" class="text-sm font-bold text-sky-600"></span></div>
             </div>
-
-            <div class="grid grid-cols-2 gap-2.5 bg-sky-50/70 p-3 rounded-xl text-xs">
-              <div>
-                <span class="text-slate-500 block mb-0.5">輸入日期</span>
-                <span id="bc-input-date" class="font-bold text-slate-800"></span>
-              </div>
-              <div>
-                <span class="text-slate-500 block mb-0.5">預計過期日</span>
-                <input id="bc-expiry-date" type="date" class="w-full bg-white border border-sky-200 rounded-lg px-2 py-1 font-bold text-rose-600 text-xs" />
-              </div>
-            </div>
-
-            <div class="flex items-center gap-3">
-              <div class="flex items-center bg-slate-100 rounded-xl p-1">
-                <button id="bc-qty-minus" type="button" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700 active:scale-95">-</button>
-                <span id="bc-qty-val" class="w-10 text-center font-bold text-slate-900">1</span>
-                <button id="bc-qty-plus" type="button" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700 active:scale-95">+</button>
-              </div>
-              <button id="btn-bc-submit" type="button" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-sm shadow-md shadow-sky-200 transition active:scale-[0.98]">
-                加入雪櫃並同步
-              </button>
-            </div>
-          </div>
-
-          <!-- Barcode Not Found: Quick Register Card -->
-          <div id="barcode-notfound-card" class="hidden bg-white rounded-2xl p-4 shadow-sm border-2 border-amber-300 space-y-3">
-            <div>
-              <span class="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold mb-1">⚠️ 食品庫找不到此條碼</span>
-              <p class="text-xs text-slate-600">條碼：<span id="bc-unknown-code" class="font-mono font-bold text-slate-900"></span></p>
-              <p class="text-[11px] text-slate-500 mt-0.5">你可以直接為此條碼登記食物資料並加入雪櫃：</p>
-            </div>
-            <div class="grid grid-cols-3 gap-2">
-              <div class="col-span-2">
-                <label class="text-[11px] font-semibold text-slate-600 block mb-1">新食物名稱</label>
-                <input id="bc-new-name" type="text" placeholder="例如：維他奶" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />
-              </div>
-              <div>
-                <label class="text-[11px] font-semibold text-slate-600 block mb-1">保存期(日)</label>
-                <input id="bc-new-days" type="number" min="1" value="7" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />
-              </div>
-            </div>
-            <button id="btn-bc-register" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm transition active:scale-[0.98]">
-              登記此條碼至食品庫並帶入
-            </button>
-          </div>
-        </div>
-
-        <!-- SUB-TAB 2: AI CAMERA RECOGNITION -->
-        <div id="panel-ai" class="hidden space-y-3">
-          <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-100 space-y-3">
-            <div class="flex items-center justify-between">
-              <div>
-                <h2 class="text-sm font-bold text-slate-800">AI 鏡頭辨認食物</h2>
-                <p id="ai-engine-badge" class="text-[11px] text-sky-600 font-medium">尚未載入模型（請至開發者模式設定）</p>
-              </div>
-              <button id="btn-toggle-ai-cam" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold shadow-sm transition active:scale-95">
-                開啟 AI 鏡頭
-              </button>
-            </div>
-
-            <div class="relative bg-slate-900 rounded-xl overflow-hidden aspect-[4/3] flex items-center justify-center">
-              <video id="ai-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
-              <div id="ai-placeholder" class="text-center p-4 text-slate-400">
-                <div class="text-3xl mb-1">🤖</div>
-                <p class="text-xs">支援 Teachable Machine 或內置 KNN 模型</p>
-                <p class="text-[11px] text-slate-500 mt-1">請先按右上角「⚙️ 開發者」載入或訓練模型</p>
-              </div>
-              <!-- Live Prediction Overlay -->
-              <div id="ai-overlay" class="hidden absolute bottom-2 left-2 right-2 bg-slate-900/80 backdrop-blur-sm text-white px-3 py-2 rounded-xl flex items-center justify-between">
-                <div>
-                  <span class="text-[10px] text-sky-300 block">辨認結果</span>
-                  <span id="ai-live-label" class="text-sm font-bold">辨認中...</span>
-                </div>
-                <span id="ai-live-conf" class="text-xs font-mono bg-sky-500/30 text-sky-200 px-2 py-1 rounded-lg">0%</span>
-              </div>
-            </div>
-
-            <button id="btn-ai-capture" type="button" disabled class="w-full py-2.5 rounded-xl bg-slate-200 text-slate-400 font-bold text-xs transition disabled:cursor-not-allowed">
-              鎖定目前辨認的食物
-            </button>
-          </div>
-
-          <!-- AI Matched Food Card -->
-          <div id="ai-result-card" class="hidden bg-white rounded-2xl p-4 shadow-sm border-2 border-sky-400 space-y-3">
-            <div class="flex items-start justify-between">
-              <div>
-                <span class="inline-block px-2 py-0.5 rounded-md bg-sky-100 text-sky-700 text-[11px] font-bold mb-1">🤖 AI 已辨認</span>
-                <h3 id="ai-food-name" class="text-lg font-bold text-slate-900"></h3>
-              </div>
-              <div class="text-right">
-                <span class="text-[11px] text-slate-400 block">食品庫保存期</span>
-                <span id="ai-shelf-days" class="text-sm font-bold text-sky-600"></span>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2.5 bg-sky-50/70 p-3 rounded-xl text-xs">
-              <div>
-                <span class="text-slate-500 block mb-0.5">輸入日期</span>
-                <span id="ai-input-date" class="font-bold text-slate-800"></span>
-              </div>
-              <div>
-                <span class="text-slate-500 block mb-0.5">預計過期日</span>
-                <input id="ai-expiry-date" type="date" class="w-full bg-white border border-sky-200 rounded-lg px-2 py-1 font-bold text-rose-600 text-xs" />
-              </div>
+            <div class="grid grid-cols-2 gap-2.5 rounded-xl bg-sky-50 p-3 text-xs">
+              <div><span class="block text-slate-500">輸入日期</span><span id="ai-input-date" class="font-bold"></span></div>
+              <div><span class="block text-slate-500">預計過期日</span><input id="ai-expiry-date" type="date" class="h-8 w-full rounded-lg border border-sky-200 px-2 font-bold text-rose-600" /></div>
             </div>
             <div class="flex items-center gap-3">
-              <div class="flex items-center bg-slate-100 rounded-xl p-1">
-                <button id="ai-qty-minus" type="button" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700">-</button>
-                <span id="ai-qty-val" class="w-10 text-center font-bold text-slate-900">1</span>
-                <button id="ai-qty-plus" type="button" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700">+</button>
+              <div class="flex items-center rounded-xl bg-slate-100 p-1">
+                <button id="ai-qty-minus" type="button" class="size-9 rounded-lg bg-white font-bold">−</button>
+                <span id="ai-qty-val" class="w-10 text-center text-sm font-bold">1</span>
+                <button id="ai-qty-plus" type="button" class="size-9 rounded-lg bg-white font-bold">+</button>
               </div>
-              <button id="btn-ai-submit" type="button" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold text-sm shadow-md transition active:scale-[0.98]">
-                加入雪櫃並同步
-              </button>
+              <button id="btn-ai-submit" type="button" class="h-12 flex-1 rounded-xl bg-sky-500 text-sm font-bold text-white">加入雪櫃並同步</button>
             </div>
-          </div>
+          </section>
         </div>
 
-        <!-- SUB-TAB 3: MANUAL INPUT -->
-        <div id="panel-manual" class="hidden space-y-3">
-          <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-100 space-y-4">
+        <div id="panel-manual" class="hidden">
+          <section class="space-y-4 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
             <div class="relative">
-              <label class="text-xs font-bold text-slate-700 block mb-1.5">食品名稱</label>
-              <input id="manual-name" type="text" autocomplete="off" placeholder="搜尋食品庫或輸入自訂名稱（例：蘋果、鮮牛奶）" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400" />
-              <!-- Autocomplete dropdown -->
-              <div id="manual-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-sky-100 rounded-xl shadow-lg max-h-44 overflow-y-auto z-30 divide-y divide-slate-100"></div>
+              <label class="mb-1.5 block text-xs font-bold">食品名稱</label>
+              <input id="manual-name" autocomplete="off" placeholder="搜尋食品庫或輸入自訂名稱" class="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm" />
+              <div id="manual-suggestions" class="absolute right-0 left-0 z-30 mt-1 hidden max-h-44 divide-y overflow-y-auto rounded-xl border border-sky-100 bg-white shadow-lg"></div>
             </div>
-
             <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="text-xs font-bold text-slate-700 block mb-1.5">輸入日期</label>
-                <input id="manual-input-date" type="date" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-400" />
-              </div>
-              <div>
-                <label class="text-xs font-bold text-slate-700 block mb-1.5">保存期（日數）</label>
-                <input id="manual-days" type="number" min="1" value="3" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-400" />
-              </div>
+              <label class="text-xs font-bold">輸入日期<input id="manual-input-date" type="date" class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs" /></label>
+              <label class="text-xs font-bold">保存期（日數）<input id="manual-days" type="number" min="1" value="3" class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-sky-600" /></label>
             </div>
-
-            <div class="bg-sky-50/80 border border-sky-100 rounded-xl p-3 flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-700">📅 過期日期（可微調）</span>
-              <input id="manual-expiry-date" type="date" class="px-2.5 py-1.5 rounded-lg bg-white border border-sky-200 text-xs font-bold text-rose-600 focus:outline-none focus:ring-2 focus:ring-sky-400" />
+            <div class="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50 p-3">
+              <span class="text-xs font-bold">過期日期（可微調）</span>
+              <input id="manual-expiry-date" type="date" class="h-9 rounded-lg border border-sky-200 bg-white px-2 text-xs font-bold text-rose-600" />
             </div>
-
-            <div class="flex items-center gap-3 pt-1">
-              <div class="flex items-center bg-slate-100 rounded-xl p-1">
-                <button id="manual-qty-minus" type="button" class="w-10 h-10 rounded-lg bg-white shadow-sm font-bold text-slate-700 active:scale-95">-</button>
-                <span id="manual-qty-val" class="w-10 text-center font-bold text-slate-900">1</span>
-                <button id="manual-qty-plus" type="button" class="w-10 h-10 rounded-lg bg-white shadow-sm font-bold text-slate-700 active:scale-95">+</button>
+            <div class="flex items-center gap-3">
+              <div class="flex items-center rounded-xl bg-slate-100 p-1">
+                <button id="manual-qty-minus" type="button" class="size-10 rounded-lg bg-white font-bold">−</button>
+                <span id="manual-qty-val" class="w-10 text-center text-sm font-bold">1</span>
+                <button id="manual-qty-plus" type="button" class="size-10 rounded-lg bg-white font-bold">+</button>
               </div>
-              <button id="btn-manual-submit" type="button" class="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-sm shadow-md shadow-sky-200 transition active:scale-[0.98]">
-                加入雪櫃
-              </button>
+              <button id="btn-manual-submit" type="button" class="h-12 flex-1 rounded-xl bg-sky-500 text-sm font-bold text-white">加入雪櫃</button>
             </div>
-          </div>
+          </section>
         </div>
       </section>
 
-      <!-- ==================== MODE 2: BROWSE MODE ==================== -->
-      <section id="view-browse" class="hidden p-4 space-y-4">
-        <!-- Stats Cards -->
+      <section id="view-browse" class="hidden space-y-4">
         <div class="grid grid-cols-3 gap-2.5">
-          <div class="bg-white rounded-2xl p-3 shadow-sm border border-sky-100 text-center">
-            <span class="text-[11px] font-medium text-slate-500 block">總數量</span>
-            <span id="stat-total" class="text-xl font-extrabold text-sky-600">0</span>
-          </div>
-          <div class="bg-amber-50/80 rounded-2xl p-3 shadow-sm border border-amber-200/70 text-center">
-            <span class="text-[11px] font-medium text-amber-700 block">即將過期 (3日內)</span>
-            <span id="stat-soon" class="text-xl font-extrabold text-amber-600">0</span>
-          </div>
-          <div class="bg-rose-50/80 rounded-2xl p-3 shadow-sm border border-rose-200/70 text-center">
-            <span class="text-[11px] font-medium text-rose-700 block">已過期</span>
-            <span id="stat-expired" class="text-xl font-extrabold text-rose-600">0</span>
-          </div>
+          <div class="rounded-2xl border border-sky-100 bg-white p-3 text-center"><span class="block text-[11px] text-slate-500">總數量</span><span id="stat-total" class="text-xl font-extrabold text-sky-600">0</span></div>
+          <div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-center"><span class="block text-[11px] text-amber-700">即將過期 (3日內)</span><span id="stat-soon" class="text-xl font-extrabold text-amber-600">0</span></div>
+          <div class="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-center"><span class="block text-[11px] text-rose-700">已過期</span><span id="stat-expired" class="text-xl font-extrabold text-rose-600">0</span></div>
         </div>
-
-        <!-- Search & Filter -->
-        <div class="space-y-2">
-          <div class="flex gap-2">
-            <input id="browse-search" type="text" placeholder="搜尋雪櫃內的食物..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-sky-100 text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400" />
-            <button id="btn-refresh-gs" type="button" title="從 Google Sheet 重新載入" class="px-3 py-2 rounded-xl bg-white border border-sky-100 text-sky-600 hover:bg-sky-50 text-xs font-bold shadow-sm active:scale-95">
-              🔄 同步
-            </button>
-          </div>
-          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500 text-white shrink-0">全部</button>
-            <button type="button" data-filter="fresh" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 shrink-0">正常</button>
-            <button type="button" data-filter="soon" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 shrink-0">即將過期</button>
-            <button type="button" data-filter="expired" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 shrink-0">已過期</button>
-          </div>
+        <div class="flex gap-2">
+          <input id="browse-search" placeholder="搜尋雪櫃內的食物..." class="h-11 flex-1 rounded-xl border border-sky-100 bg-white px-3 text-xs" />
+          <button id="btn-refresh-gs" type="button" class="rounded-xl border border-sky-100 bg-white px-3 text-xs font-bold text-sky-600">同步</button>
         </div>
-
-        <!-- Inventory List -->
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+          <button type="button" data-filter="all" class="filter-btn shrink-0 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white">全部</button>
+          <button type="button" data-filter="fresh" class="filter-btn shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">正常</button>
+          <button type="button" data-filter="soon" class="filter-btn shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">即將過期</button>
+          <button type="button" data-filter="expired" class="filter-btn shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">已過期</button>
+        </div>
         <div id="inventory-list" class="space-y-2.5"></div>
       </section>
-
     </main>
 
-    <!-- Bottom Navigation Bar -->
-    <nav class="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-sky-100 px-4 py-2 grid grid-cols-2 gap-3 z-20">
-      <button id="nav-input" type="button" class="py-2 rounded-2xl bg-sky-50 text-sky-600 font-bold text-xs flex flex-col items-center gap-0.5 transition">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-        <span>輸入模式</span>
-      </button>
-      <button id="nav-browse" type="button" class="relative py-2 rounded-2xl text-slate-500 hover:bg-slate-50 font-bold text-xs flex flex-col items-center gap-0.5 transition">
-        <div class="relative">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <line x1="8" y1="6" x2="21" y2="6"></line>
-            <line x1="8" y1="12" x2="21" y2="12"></line>
-            <line x1="8" y1="18" x2="21" y2="18"></line>
-            <line x1="3" y1="6" x2="3.01" y2="6"></line>
-            <line x1="3" y1="12" x2="3.01" y2="12"></line>
-            <line x1="3" y1="18" x2="3.01" y2="18"></line>
-          </svg>
-          <span id="nav-badge" class="hidden absolute -top-1.5 -right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
-        </div>
-        <span>瀏覽模式</span>
-      </button>
+    <nav class="absolute inset-x-0 bottom-0 z-20 grid grid-cols-2 gap-3 border-t border-sky-100 bg-white/95 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <button id="nav-input" type="button" class="rounded-2xl bg-sky-50 py-2 text-xs font-bold text-sky-600">＋<span class="mt-0.5 block">輸入模式</span></button>
+      <button id="nav-browse" type="button" class="relative rounded-2xl py-2 text-xs font-bold text-slate-500">☰<span id="nav-badge" class="absolute top-1 left-1/2 ml-3 hidden h-[18px] min-w-[18px] -translate-x-0 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] text-white">0</span><span class="mt-0.5 block">瀏覽模式</span></button>
     </nav>
-
-    <!-- Toast Notification -->
-    <div id="toast" class="pointer-events-none fixed sm:absolute bottom-20 left-4 right-4 z-50 transition-all duration-300 opacity-0 translate-y-4">
-      <div id="toast-inner" class="px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold flex items-center gap-2 bg-slate-900 text-white">
-        <span id="toast-icon">ℹ️</span>
-        <span id="toast-msg" class="flex-1"></span>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL: FOOD DATABASE ==================== -->
-    <div id="modal-db" class="hidden absolute inset-0 bg-slate-900/50 backdrop-blur-xs z-40 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div class="bg-white w-full h-[85%] sm:h-[700px] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h2 class="text-sm font-bold text-slate-900">📚 食品庫參考名單</h2>
-            <p id="db-count-text" class="text-[11px] text-slate-500">共 0 種食品</p>
-          </div>
-          <button id="btn-close-db" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm">✕</button>
-        </div>
-        <div class="p-3 border-b border-slate-100">
-          <input id="db-search" type="text" placeholder="搜尋食品名稱或條碼..." class="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400" />
-        </div>
-        <div id="db-list" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL: DEVELOPER MODE ==================== -->
-    <div id="modal-dev" class="hidden absolute inset-0 bg-slate-900/50 backdrop-blur-xs z-40 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div class="bg-white w-full h-[90%] sm:h-[740px] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white">
-          <div>
-            <h2 class="text-sm font-bold">⚙️ 開發者模式</h2>
-            <p class="text-[11px] text-slate-300">Google Sheet 同步 & AI 模型訓練</p>
-          </div>
-          <button id="btn-close-dev" type="button" class="w-8 h-8 rounded-full bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">✕</button>
-        </div>
-
-        <!-- Dev Sub-tabs -->
-        <div class="grid grid-cols-3 gap-1 p-2 bg-slate-100 shrink-0">
-          <button type="button" data-dev-tab="gs" class="dev-tab-btn py-2 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-sm">Google Sheet</button>
-          <button type="button" data-dev-tab="tm" class="dev-tab-btn py-2 rounded-xl text-xs font-bold text-slate-600">Teachable Machine</button>
-          <button type="button" data-dev-tab="knn" class="dev-tab-btn py-2 rounded-xl text-xs font-bold text-slate-600">內置鏡頭訓練</button>
-        </div>
-
-        <div class="flex-1 overflow-y-auto p-4 space-y-4">
-          <!-- DEV TAB 1: GOOGLE SHEET -->
-          <div id="dev-panel-gs" class="space-y-3">
-            <div class="space-y-1.5">
-              <label class="text-xs font-bold text-slate-700 block">Google Apps Script 網頁應用程式網址 (/exec)</label>
-              <textarea id="dev-gas-url" rows="3" class="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-sky-400"></textarea>
-            </div>
-            <div class="grid grid-cols-3 gap-2">
-              <button id="btn-save-gas" type="button" class="py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold">儲存網址</button>
-              <button id="btn-test-gas" type="button" class="py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold">測試連線</button>
-              <button id="btn-reset-gas" type="button" class="py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold">重設預設</button>
-            </div>
-
-            <div class="p-3 rounded-2xl bg-sky-50 border border-sky-100 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-sky-900">配套 Code.gs 程式碼</span>
-                <button id="btn-copy-gas-code" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold">
-                  📋 複製配套 Code.gs
-                </button>
-              </div>
-              <p class="text-[11px] text-slate-600 leading-relaxed">
-                貼上至 Google Sheet「擴充功能 → Apps Script」後，請按右上角「部署 → 管理部署作業 → 編輯 → 版本揀<b>新版本</b> → 誰可以存取揀<b>所有人</b>」。
-              </p>
-            </div>
-          </div>
-
-          <!-- DEV TAB 2: TEACHABLE MACHINE -->
-          <div id="dev-panel-tm" class="hidden space-y-3">
-            <div class="space-y-1.5">
-              <label class="text-xs font-bold text-slate-700 block">Teachable Machine 圖片模型網址</label>
-              <input id="dev-tm-url" type="url" placeholder="https://teachablemachine.withgoogle.com/models/xxxx/" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400" />
-              <p class="text-[11px] text-slate-500">提示：請確保模型類別名稱與食品庫名稱一致（例如「蘋果」、「鮮牛奶」），即可自動帶出保存期。</p>
-            </div>
-            <button id="btn-load-tm" type="button" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold shadow-sm">
-              載入並套用 Teachable Machine 模型
-            </button>
-            <div id="tm-status" class="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              目前狀態：尚未載入 Teachable Machine 模型
-            </div>
-          </div>
-
-          <!-- DEV TAB 3: BUILT-IN MOBILENET + KNN TRAINER -->
-          <div id="dev-panel-knn" class="hidden space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-800">App 內置即時訓練 (MobileNet + KNN)</span>
-              <button id="btn-toggle-train-cam" type="button" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold">
-                開啟訓練鏡頭
-              </button>
-            </div>
-
-            <div class="bg-slate-900 rounded-xl overflow-hidden aspect-[4/3] flex items-center justify-center relative">
-              <video id="train-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
-              <p id="train-placeholder" class="text-xs text-slate-400">開啟鏡頭後，揀選食物並連拍 5-10 張樣本</p>
-            </div>
-
-            <div class="flex gap-2">
-              <select id="train-food-select" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold"></select>
-              <button id="btn-train-sample" type="button" disabled class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-300 text-white text-xs font-bold">
-                📸 拍攝樣本
-              </button>
-            </div>
-
-            <div id="knn-samples-summary" class="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              尚未收集任何訓練樣本。
-            </div>
-
-            <div class="grid grid-cols-2 gap-2">
-              <button id="btn-use-knn" type="button" class="py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">套用此訓練模型</button>
-              <button id="btn-clear-knn" type="button" class="py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold">清空樣本</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
   </div>
 
+  <div id="toast" class="pointer-events-none fixed bottom-24 left-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 translate-y-3 opacity-0 transition">
+    <div id="toast-inner" class="rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white"><span id="toast-msg"></span></div>
+  </div>
+
+  <div id="modal-db" class="fixed inset-0 z-40 hidden items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
+    <div class="flex h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white sm:rounded-3xl">
+      <div class="flex items-center justify-between border-b px-4 py-3">
+        <div><h2 class="text-sm font-bold">食品庫參考名單</h2><p id="db-count-text" class="text-[11px] text-slate-500">共 0 種食品</p></div>
+        <button id="btn-close-db" type="button" class="size-8 rounded-full bg-slate-100 font-bold">✕</button>
+      </div>
+      <div class="border-b p-3"><input id="db-search" placeholder="搜尋食品名稱或條碼..." class="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs" /></div>
+      <div id="db-list" class="flex-1 space-y-2 overflow-y-auto p-3"></div>
+    </div>
+  </div>
+
+  <div id="modal-dev" class="fixed inset-0 z-40 hidden items-end justify-center bg-slate-900/50 sm:items-center sm:p-4">
+    <div class="flex h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white sm:rounded-3xl">
+      <div class="flex items-center justify-between bg-slate-900 px-4 py-3 text-white">
+        <div><h2 class="text-sm font-bold">設定</h2><p class="text-[11px] text-slate-300">Google Sheet 同步同 AI 模型</p></div>
+        <button id="btn-close-dev" type="button" class="size-8 rounded-full bg-slate-700 font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-3 gap-1 bg-slate-100 p-2">
+        <button type="button" data-dev-tab="gs" class="dev-tab-btn rounded-xl bg-white py-2 text-xs font-bold">Google Sheet</button>
+        <button type="button" data-dev-tab="tm" class="dev-tab-btn rounded-xl py-2 text-xs font-bold text-slate-600">Teachable</button>
+        <button type="button" data-dev-tab="knn" class="dev-tab-btn rounded-xl py-2 text-xs font-bold text-slate-600">鏡頭訓練</button>
+      </div>
+      <div class="flex-1 space-y-4 overflow-y-auto p-4">
+        <div id="dev-panel-gs" class="space-y-3">
+          <label class="block text-xs font-bold">Google Apps Script 網址（/exec）
+            <textarea id="dev-gas-url" rows="3" placeholder="https://script.google.com/macros/s/.../exec" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-2 font-mono text-[11px]"></textarea>
+          </label>
+          <p class="text-[11px] text-slate-500">網址只存在這部裝置。未填寫時，資料留在瀏覽器。</p>
+          <div class="grid grid-cols-3 gap-2">
+            <button id="btn-save-gas" type="button" class="rounded-xl bg-sky-500 py-2 text-xs font-bold text-white">儲存網址</button>
+            <button id="btn-test-gas" type="button" class="rounded-xl border py-2 text-xs font-bold">測試連線</button>
+            <button id="btn-reset-gas" type="button" class="rounded-xl bg-slate-200 py-2 text-xs font-bold">停用同步</button>
+          </div>
+          <div class="space-y-2 rounded-2xl border border-sky-100 bg-sky-50 p-3">
+            <div class="flex items-center justify-between"><span class="text-xs font-bold text-sky-900">配套 Code.gs</span><button id="btn-copy-gas-code" type="button" class="rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-bold text-white">複製</button></div>
+            <p class="text-[11px] leading-relaxed text-slate-600">試算表需要「食品庫」（名稱、保存日數、條碼）同「雪櫃庫存」（名稱、輸入日期、數量、過期日期）。部署時版本揀新版本，存取權揀「所有人」。</p>
+            <textarea id="gas-template" readonly rows="8" class="w-full rounded-xl border bg-white p-2 font-mono text-[10px]"></textarea>
+          </div>
+        </div>
+        <div id="dev-panel-tm" class="hidden space-y-3">
+          <label class="block text-xs font-bold">Teachable Machine 圖片模型網址
+            <input id="dev-tm-url" type="url" placeholder="https://teachablemachine.withgoogle.com/models/xxxx/" class="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 text-xs" />
+          </label>
+          <p class="text-[11px] text-slate-500">類別名稱要同食品庫一致，先可以帶出保存期。</p>
+          <button id="btn-load-tm" type="button" class="h-10 w-full rounded-xl bg-sky-500 text-xs font-bold text-white">載入並套用模型</button>
+          <p id="tm-status" class="rounded-xl border bg-slate-50 p-3 text-xs text-slate-500">尚未載入 Teachable Machine 模型</p>
+        </div>
+        <div id="dev-panel-knn" class="hidden space-y-3">
+          <div class="flex items-center justify-between"><span class="text-xs font-bold">內置即時訓練（MobileNet + KNN）</span><button id="btn-toggle-train-cam" type="button" class="rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-bold text-white">開啟訓練鏡頭</button></div>
+          <div class="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-slate-900">
+            <video id="train-video" autoplay playsinline muted class="hidden h-full w-full object-cover"></video>
+            <p id="train-placeholder" class="px-4 text-center text-xs text-slate-400">開啟鏡頭後，揀一種食物，連拍 5 至 10 張樣本</p>
+          </div>
+          <div class="flex gap-2">
+            <select id="train-food-select" class="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-xs"></select>
+            <button id="btn-train-sample" type="button" disabled class="rounded-xl bg-emerald-500 px-3 text-xs font-bold text-white disabled:bg-slate-300">拍攝樣本</button>
+          </div>
+          <div id="knn-samples-summary" class="rounded-xl border bg-slate-50 p-3 text-xs text-slate-600">尚未收集任何訓練樣本。樣本只存在今次開啟期間。</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-use-knn" type="button" class="rounded-xl bg-sky-600 py-2 text-xs font-bold text-white">套用此模型</button>
+            <button id="btn-clear-knn" type="button" class="rounded-xl bg-rose-50 py-2 text-xs font-bold text-rose-700">清空樣本</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <img id="sample-barcode" alt="" class="hidden" src="data:image/png;base64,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" />
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
   <script>
-    // =========================================================================
-    // 1. CONSTANTS & DEFAULT DATA
-    // =========================================================================
-    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwg_t3Guz7XahxRiIyj_W2v5e5-NAUeVVgEj0ZrfvMCcsyQnLpug25rdVHPV_LDLxO3/exec';
-
     const DEFAULT_FOOD_DB = [
-      { name: '雀巢咖啡', days: 180, barcode: '4890008500314' },
-      { name: 'Rockit 蘋果', days: 14, barcode: '9421903788153' },
-      { name: '蘋果', days: 14, barcode: '' },
-      { name: '橙', days: 14, barcode: '' },
-      { name: '香蕉', days: 5, barcode: '' },
-      { name: '士多啤梨', days: 3, barcode: '' },
-      { name: '藍莓', days: 5, barcode: '' },
-      { name: '提子', days: 7, barcode: '' },
-      { name: '鮮牛奶', days: 7, barcode: '' },
-      { name: '乳酪', days: 10, barcode: '' },
-      { name: '芝士', days: 21, barcode: '' },
-      { name: '牛油', days: 30, barcode: '' },
-      { name: '雞蛋', days: 21, barcode: '' },
-      { name: '豆腐', days: 4, barcode: '' },
-      { name: '豆漿', days: 5, barcode: '' },
-      { name: '雞胸肉', days: 2, barcode: '' },
-      { name: '豬肉', days: 2, barcode: '' },
-      { name: '牛肉', days: 3, barcode: '' },
-      { name: '三文魚', days: 2, barcode: '' },
-      { name: '鮮蝦', days: 2, barcode: '' },
-      { name: '生菜', days: 5, barcode: '' },
-      { name: '菜心', days: 4, barcode: '' },
-      { name: '西蘭花', days: 5, barcode: '' },
-      { name: '番茄', days: 7, barcode: '' },
-      { name: '紅蘿蔔', days: 14, barcode: '' },
-      { name: '薯仔', days: 21, barcode: '' },
-      { name: '洋蔥', days: 21, barcode: '' },
-      { name: '青瓜', days: 5, barcode: '' },
-      { name: '冬菇', days: 5, barcode: '' },
-      { name: '方包', days: 4, barcode: '' },
-      { name: '火腿', days: 7, barcode: '' },
-      { name: '香腸', days: 7, barcode: '' },
-      { name: '橙汁', days: 7, barcode: '' },
-      { name: '綠茶', days: 30, barcode: '' },
-      { name: '泡菜', days: 30, barcode: '' }
+      { name: "雀巢咖啡", days: 180, barcode: "4890008500314" },
+      { name: "Rockit 蘋果", days: 14, barcode: "9421903788153" },
+      { name: "蘋果", days: 14, barcode: "" }, { name: "橙", days: 14, barcode: "" },
+      { name: "香蕉", days: 5, barcode: "" }, { name: "士多啤梨", days: 3, barcode: "" },
+      { name: "藍莓", days: 5, barcode: "" }, { name: "提子", days: 7, barcode: "" },
+      { name: "鮮牛奶", days: 7, barcode: "" }, { name: "乳酪", days: 10, barcode: "" },
+      { name: "芝士", days: 21, barcode: "" }, { name: "牛油", days: 30, barcode: "" },
+      { name: "雞蛋", days: 21, barcode: "" }, { name: "豆腐", days: 4, barcode: "" },
+      { name: "豆漿", days: 5, barcode: "" }, { name: "雞胸肉", days: 2, barcode: "" },
+      { name: "豬肉", days: 2, barcode: "" }, { name: "牛肉", days: 3, barcode: "" },
+      { name: "三文魚", days: 2, barcode: "" }, { name: "鮮蝦", days: 2, barcode: "" },
+      { name: "生菜", days: 5, barcode: "" }, { name: "菜心", days: 4, barcode: "" },
+      { name: "西蘭花", days: 5, barcode: "" }, { name: "番茄", days: 7, barcode: "" },
+      { name: "紅蘿蔔", days: 14, barcode: "" }, { name: "薯仔", days: 21, barcode: "" },
+      { name: "洋蔥", days: 21, barcode: "" }, { name: "青瓜", days: 5, barcode: "" },
+      { name: "冬菇", days: 5, barcode: "" }, { name: "方包", days: 4, barcode: "" },
+      { name: "火腿", days: 7, barcode: "" }, { name: "香腸", days: 7, barcode: "" },
+      { name: "橙汁", days: 7, barcode: "" }, { name: "綠茶", days: 30, barcode: "" },
+      { name: "泡菜", days: 30, barcode: "" }
     ];
-
-    const GAS_CODE_TEMPLATE = [
+    const GAS_CODE = [
       "function doGet(e) {",
       "  const ss = SpreadsheetApp.getActiveSpreadsheet();",
       "  const foodSheet = ss.getSheetByName('食品庫');",
       "  const invSheet = ss.getSheetByName('雪櫃庫存') || ss.getSheets()[0];",
       "  const foodData = foodSheet ? foodSheet.getDataRange().getValues().slice(1) : [];",
       "  const invData = invSheet ? invSheet.getDataRange().getValues().slice(1) : [];",
-      "  return ContentService.createTextOutput(JSON.stringify({",
-      "    status: 'success',",
-      "    foodDb: foodData,",
-      "    inventory: invData",
-      "  })).setMimeType(ContentService.MimeType.JSON);",
+      "  return ContentService.createTextOutput(JSON.stringify({ status: 'success', foodDb: foodData, inventory: invData })).setMimeType(ContentService.MimeType.JSON);",
       "}",
-      "",
       "function doPost(e) {",
       "  try {",
       "    const ss = SpreadsheetApp.getActiveSpreadsheet();",
       "    const invSheet = ss.getSheetByName('雪櫃庫存') || ss.getSheets()[0];",
       "    const data = JSON.parse(e.postData.contents);",
-      "",
       "    if (data.action === 'add' || (!data.action && data.name)) {",
-      "      invSheet.appendRow([",
-      "        data.name || '',",
-      "        data.inputDate || '',",
-      "        Number(data.qty) || 1,",
-      "        data.expiryDate || ''",
-      "      ]);",
+      "      invSheet.appendRow([data.name || '', data.inputDate || '', Number(data.qty) || 1, data.expiryDate || '']);",
       "    } else if (data.action === 'updateQty') {",
       "      const rows = invSheet.getDataRange().getValues();",
       "      for (let i = 1; i < rows.length; i++) {",
-      "        if (String(rows[i][0]) === String(data.name) && String(rows[i][3]).slice(0,10) === String(data.expiryDate).slice(0,10)) {",
-      "          invSheet.getRange(i + 1, 3).setValue(Number(data.qty));",
-      "          break;",
+      "        if (String(rows[i][0]) === String(data.name) && String(rows[i][3]).slice(0, 10) === String(data.expiryDate).slice(0, 10)) {",
+      "          invSheet.getRange(i + 1, 3).setValue(Number(data.qty)); break;",
       "        }",
       "      }",
       "    } else if (data.action === 'delete') {",
       "      const rows = invSheet.getDataRange().getValues();",
-      "      for (let i = 1; i < rows.length; i++) {",
-      "        if (String(rows[i][0]) === String(data.name) && String(rows[i][3]).slice(0,10) === String(data.expiryDate).slice(0,10)) {",
-      "          invSheet.deleteRow(i + 1);",
-      "          break;",
+      "      for (let i = rows.length - 1; i >= 1; i--) {",
+      "        if (String(rows[i][0]) === String(data.name) && String(rows[i][3]).slice(0, 10) === String(data.expiryDate).slice(0, 10)) {",
+      "          invSheet.deleteRow(i + 1); break;",
       "        }",
       "      }",
       "    }",
-      "",
-      "    return ContentService.createTextOutput(JSON.stringify({",
-      "      status: 'success',",
-      "      message: '已成功更新雪櫃庫存'",
-      "    })).setMimeType(ContentService.MimeType.JSON);",
+      "    return ContentService.createTextOutput(JSON.stringify({ status: 'success', message: '已成功更新雪櫃庫存' })).setMimeType(ContentService.MimeType.JSON);",
       "  } catch (err) {",
-      "    return ContentService.createTextOutput(JSON.stringify({",
-      "      status: 'error',",
-      "      message: err.toString()",
-      "    })).setMimeType(ContentService.MimeType.JSON);",
+      "    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() })).setMimeType(ContentService.MimeType.JSON);",
       "  }",
       "}"
-    ].join('\n');
+    ].join("\n");
 
-    // =========================================================================
-    // 2. APPLICATION STATE
-    // =========================================================================
+    const $ = (id) => document.getElementById(id);
     const state = {
-      gasUrl: localStorage.getItem('sf_gas_url') || DEFAULT_GAS_URL,
-      foodDb: JSON.parse(localStorage.getItem('sf_food_db') || 'null') || [...DEFAULT_FOOD_DB],
-      inventory: JSON.parse(localStorage.getItem('sf_inventory') || '[]'),
-      currentMode: 'input',
-      currentInputTab: 'barcode',
-      currentFilter: 'all',
-      // Upgraded Multi-Engine Barcode State
-      isBarcodeCamOn: false,
-      bcStream: null,
-      bcDetector: null,
-      bcEngineName: '',
-      bcScanTimer: null,
-      bcFrameCount: 0,
-      bcZoom: 1,
-      bcHwZoomSupported: false,
-      bcTorchOn: false,
-      bcDeviceId: '',
-      bcLastCandidate: '',
-      bcCandidateStreak: 0,
-      bcCanvas: null,
-      bcSelectedFood: null,
-      bcQty: 1,
-      // AI state
-      aiEngine: null, // 'tm' | 'knn' | null
-      tmModel: null,
-      tmUrl: localStorage.getItem('sf_tm_url') || '',
-      mobilenetModel: null,
-      knnClassifier: null,
-      knnCounts: {},
-      aiStream: null,
-      aiLoopId: null,
-      aiLatestLabel: '',
-      aiSelectedFood: null,
-      aiQty: 1,
-      // Train cam state
-      trainStream: null,
-      // Manual state
-      manualQty: 1
+      gasUrl: "", tmUrl: "", foodDb: DEFAULT_FOOD_DB.map((item) => ({ ...item })), inventory: [],
+      filter: "all", mode: "input", tab: "barcode",
+      bcOn: false, bcStream: null, bcTimer: 0, bcFrames: 0, bcZoom: 1, bcHwZoom: false, bcTorch: false,
+      bcDeviceId: "", bcLast: "", bcQty: 1, bcFood: null,
+      aiStream: null, aiTimer: 0, aiLabel: "", aiConf: 0, aiQty: 1, aiFood: null, aiEngine: null,
+      tmModel: null, mobilenet: null, knn: null, knnCounts: {}, trainStream: null, manualQty: 1
     };
 
-    // =========================================================================
-    // 3. UTILITY FUNCTIONS
-    // =========================================================================
-    function formatDate(dateObj) {
-      const y = dateObj.getFullYear();
-      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-      const d = String(dateObj.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+    function formatDate(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return y + "-" + m + "-" + d;
     }
-
-    function normalizeDateString(val) {
-      if (!val) return formatDate(new Date());
-      if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
+    function todayString() { return formatDate(new Date()); }
+    function normalizeDate(val) {
+      if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
       const parsed = new Date(val);
-      if (!isNaN(parsed.getTime())) return formatDate(parsed);
-      return formatDate(new Date());
+      return Number.isNaN(parsed.getTime()) ? todayString() : formatDate(parsed);
     }
-
     function addDays(dateStr, days) {
-      const d = new Date(dateStr + 'T00:00:00');
-      if (isNaN(d.getTime())) return formatDate(new Date());
-      d.setDate(d.getDate() + (parseInt(days, 10) || 0));
-      return formatDate(d);
+      const date = new Date(dateStr + "T00:00:00");
+      if (Number.isNaN(date.getTime())) return todayString();
+      date.setDate(date.getDate() + (parseInt(days, 10) || 0));
+      return formatDate(date);
     }
-
-    function diffDaysFromToday(expiryStr) {
-      const today = new Date(formatDate(new Date()) + 'T00:00:00');
-      const exp = new Date(normalizeDateString(expiryStr) + 'T00:00:00');
+    function diffDays(expiry) {
+      const today = new Date(todayString() + "T00:00:00");
+      const exp = new Date(normalizeDate(expiry) + "T00:00:00");
       return Math.round((exp - today) / 86400000);
     }
-
-    let toastTimer = null;
-    function showToast(msg, type = 'info') {
-      const toast = document.getElementById('toast');
-      const inner = document.getElementById('toast-inner');
-      const icon = document.getElementById('toast-icon');
-      const msgEl = document.getElementById('toast-msg');
-
-      const styles = {
-        success: { cls: 'bg-emerald-600 text-white', icon: '✅' },
-        error: { cls: 'bg-rose-600 text-white', icon: '❌' },
-        warning: { cls: 'bg-amber-500 text-white', icon: '⚠️' },
-        info: { cls: 'bg-slate-900 text-white', icon: '☁️' }
-      };
-      const cfg = styles[type] || styles.info;
-      inner.className = `px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold flex items-center gap-2 ${cfg.cls}`;
-      icon.textContent = cfg.icon;
-      msgEl.textContent = msg;
-
-      toast.classList.remove('opacity-0', 'translate-y-4');
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+    let toastTimer = 0;
+    function showToast(msg, type) {
+      const colors = { success: "bg-emerald-600", error: "bg-rose-600", warning: "bg-amber-500", info: "bg-slate-900" };
+      $("toast-inner").className = "rounded-2xl px-4 py-3 text-xs font-semibold text-white " + (colors[type] || colors.info);
+      $("toast-msg").textContent = msg;
+      $("toast").classList.remove("opacity-0", "translate-y-3");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        toast.classList.add('opacity-0', 'translate-y-4');
-      }, 3500);
+      toastTimer = setTimeout(() => $("toast").classList.add("opacity-0", "translate-y-3"), 3200);
     }
-
-    function setSyncStatus(status, text) {
-      const dot = document.getElementById('sync-dot');
-      const label = document.getElementById('sync-text');
-      const dotMap = {
-        connected: 'bg-emerald-500',
-        syncing: 'bg-amber-400 animate-pulse',
-        error: 'bg-rose-500'
-      };
-      dot.className = `w-2 h-2 rounded-full ${dotMap[status] || 'bg-slate-400'}`;
-      label.textContent = text;
+    function setSync(status, text) {
+      const map = { local: "bg-slate-400", syncing: "bg-amber-400", connected: "bg-emerald-500", error: "bg-rose-500" };
+      $("sync-dot").className = "size-2 rounded-full " + (map[status] || map.local);
+      $("sync-text").textContent = text;
     }
-
     function saveLocal() {
-      localStorage.setItem('sf_food_db', JSON.stringify(state.foodDb));
-      localStorage.setItem('sf_inventory', JSON.stringify(state.inventory));
+      localStorage.setItem("sf_food_db", JSON.stringify(state.foodDb));
+      localStorage.setItem("sf_inventory", JSON.stringify(state.inventory));
+      localStorage.setItem("sf_gas_url", state.gasUrl);
+      localStorage.setItem("sf_tm_url", state.tmUrl);
     }
-
-    // =========================================================================
-    // 4. GOOGLE SHEET TWO-WAY SYNC (REAL JSON RESPONSE, NO no-cors)
-    // =========================================================================
-    async function fetchFromGoogleSheet(silent = false) {
-      if (!state.gasUrl) {
-        setSyncStatus('error', '未設定 GAS 網址');
-        return false;
-      }
-      setSyncStatus('syncing', '同步中...');
+    function loadLocal() {
       try {
-        const sep = state.gasUrl.includes('?') ? '&' : '?';
-        const res = await fetch(`${state.gasUrl}${sep}action=get&_t=${Date.now()}`, {
-          method: 'GET',
-          redirect: 'follow'
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (data.status === 'error') throw new Error(data.message || 'GAS 回傳錯誤');
-
-        // Parse Food DB (supports 2D array or array of objects)
-        if (Array.isArray(data.foodDb) && data.foodDb.length > 0) {
-          const parsedDb = data.foodDb.map(row => {
-            if (Array.isArray(row)) {
-              return {
-                name: String(row[0] || '').trim(),
-                days: parseInt(row[1], 10) || 7,
-                barcode: String(row[2] || '').trim()
-              };
-            }
-            return {
-              name: String(row.name || row['食品名稱'] || '').trim(),
-              days: parseInt(row.days || row['保存期（日數）'] || 7, 10),
-              barcode: String(row.barcode || row['Barcode'] || '').trim()
-            };
-          }).filter(item => item.name);
-
-          if (parsedDb.length > 0) {
-            state.foodDb = parsedDb;
-          }
-        }
-
-        // Parse Inventory (supports 2D array or array of objects)
-        if (Array.isArray(data.inventory)) {
-          state.inventory = data.inventory.map((row, idx) => {
-            if (Array.isArray(row)) {
-              return {
-                id: `gs_${idx}_${Date.now()}`,
-                name: String(row[0] || '').trim(),
-                inputDate: normalizeDateString(row[1]),
-                qty: parseInt(row[2], 10) || 1,
-                expiryDate: normalizeDateString(row[3])
-              };
-            }
-            return {
-              id: `gs_${idx}_${Date.now()}`,
-              name: String(row.name || row['食品名稱'] || '').trim(),
-              inputDate: normalizeDateString(row.inputDate || row['輸入日期']),
-              qty: parseInt(row.qty || row['數量'] || 1, 10),
-              expiryDate: normalizeDateString(row.expiryDate || row['過期日期'])
-            };
-          }).filter(item => item.name);
-        }
-
-        saveLocal();
-        renderInventory();
-        renderFoodDbList();
-        populateTrainSelect();
-        populateBarcodeMapSelect();
-        setSyncStatus('connected', '已連接 Google Sheet');
-        if (!silent) showToast('已從 Google Sheet 同步最新資料', 'success');
-        return true;
-      } catch (err) {
-        console.error('GAS GET Error:', err);
-        setSyncStatus('error', '連線失敗');
-        if (!silent) showToast(`讀取 Google Sheet 失敗：${err.message}`, 'error');
-        return false;
-      }
-    }
-
-    async function postToGoogleSheet(payload) {
-      if (!state.gasUrl) {
-        showToast('未設定 Google Apps Script 網址，僅儲存在本機', 'warning');
-        return false;
-      }
-      setSyncStatus('syncing', '正在寫入 GS...');
-      try {
-        const res = await fetch(state.gasUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload),
-          redirect: 'follow'
-        });
-
-        if (!res.ok) {
-          throw new Error(`HTTP 錯誤 (${res.status})`);
-        }
-
-        const text = await res.text();
-        let json;
-        try {
-          json = JSON.parse(text);
-        } catch (parseErr) {
-          throw new Error('GAS 回傳非 JSON 格式（請確認已部署新版本且權限為「所有人」）');
-        }
-
-        if (json.status !== 'success') {
-          throw new Error(json.message || '寫入失敗');
-        }
-
-        setSyncStatus('connected', '已連接 Google Sheet');
-        return true;
-      } catch (err) {
-        console.error('GAS POST Error:', err);
-        setSyncStatus('error', '同步寫入失敗');
-        showToast(`寫入 Google Sheet 失敗：${err.message}`, 'error');
-        return false;
-      }
-    }
-
-    async function addFoodToFridge({ name, inputDate, qty, expiryDate }) {
-      const cleanName = String(name || '').trim();
-      if (!cleanName) {
-        showToast('請輸入食品名稱', 'warning');
-        return;
-      }
-
-      const item = {
-        id: `local_${Date.now()}`,
-        name: cleanName,
-        inputDate: normalizeDateString(inputDate),
-        qty: Math.max(1, parseInt(qty, 10) || 1),
-        expiryDate: normalizeDateString(expiryDate)
-      };
-
-      const ok = await postToGoogleSheet({
-        action: 'add',
-        name: item.name,
-        inputDate: item.inputDate,
-        qty: item.qty,
-        expiryDate: item.expiryDate
-      });
-
-      state.inventory.push(item);
-      saveLocal();
-      renderInventory();
-
-      if (ok) {
-        showToast(`已加入「${item.name}」並成功同步至 Google Sheet`, 'success');
-      }
-    }
-
-    // =========================================================================
-    // 5. HIGH-ACCURACY 1D BARCODE ENGINE (NATIVE / ZBAR WASM / QUAGGA2)
-    // =========================================================================
-    const SUPPORTED_BARCODE_FORMATS = [
-      'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'
-    ];
-
-    // Clean barcode string from Google Sheet formatting artifacts (.0, quotes, spaces)
-    function cleanBarcodeStr(val) {
-      return String(val || '')
-        .trim()
-        .replace(/^'+/, '')
-        .replace(/\.0+$/, '')
-        .replace(/\s+/g, '');
-    }
-
-    // Validate standard EAN-13 / EAN-8 / UPC-A GTIN Checksum
-    function isValidGtinChecksum(code) {
-      if (!/^\d+$/.test(code)) return false;
-      if (![8, 12, 13, 14].includes(code.length)) return false;
-      const digits = code.split('').map(Number);
-      const checkDigit = digits.pop();
-      let sum = 0;
-      const len = digits.length;
-      for (let i = 0; i < len; i++) {
-        // From right to left, odd positions * 3, even * 1
-        const weight = ((len - 1 - i) % 2 === 0) ? 3 : 1;
-        sum += digits[i] * weight;
-      }
-      const calc = (10 - (sum % 10)) % 10;
-      return calc === checkDigit;
-    }
-
-    // Beep feedback via Web Audio API + Haptic vibration
-    function playScanBeep() {
-      try {
-        if (navigator.vibrate) navigator.vibrate(80);
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(1046.5, ctx.currentTime); // C6 crisp beep
-        gain.gain.setValueAtTime(0.15, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.15);
+        const db = JSON.parse(localStorage.getItem("sf_food_db") || "null");
+        if (Array.isArray(db) && db.length) state.foodDb = db;
+        const inv = JSON.parse(localStorage.getItem("sf_inventory") || "[]");
+        if (Array.isArray(inv)) state.inventory = inv;
       } catch (e) {}
+      state.gasUrl = (localStorage.getItem("sf_gas_url") || "").trim();
+      state.tmUrl = (localStorage.getItem("sf_tm_url") || "").trim();
     }
-
-    // Smart matching handling leading zero differences between UPC-A (12) and EAN-13 (13)
-    function findFoodByBarcode(rawCode) {
-      const code = cleanBarcodeStr(rawCode);
+    function allowedGas(url) {
+      try { const u = new URL(url); return u.protocol === "https:" && u.hostname === "script.google.com"; }
+      catch (e) { return false; }
+    }
+    function cleanBarcodeStr(val) {
+      return String(val ?? "").trim().replace(/^'+/, "").replace(/\.0+$/, "").replace(/\s+/g, "");
+    }
+    function isValidGtin(code) {
+      if (!/^\d+$/.test(code) || ![8, 12, 13, 14].includes(code.length)) return false;
+      const digits = code.split("").map(Number);
+      const check = digits.pop();
+      let sum = 0;
+      for (let i = 0; i < digits.length; i++) sum += digits[i] * ((digits.length - 1 - i) % 2 === 0 ? 3 : 1);
+      return (10 - (sum % 10)) % 10 === check;
+    }
+    function isStandardGtin(code) { return /^\d+$/.test(code) && [8, 12, 13, 14].includes(code.length); }
+    function isTrusted(code) {
+      const cleaned = cleanBarcodeStr(code);
+      if (cleaned.length < 6) return false;
+      return isStandardGtin(cleaned) ? isValidGtin(cleaned) : true;
+    }
+    function findFood(raw) {
+      const code = cleanBarcodeStr(raw);
       if (!code) return null;
-      const stripped = code.replace(/^0+/, '');
-
-      return state.foodDb.find(f => {
-        const dbCode = cleanBarcodeStr(f.barcode);
-        if (!dbCode) return false;
-        if (dbCode === code) return true;
-        // Handle 12-digit UPC vs 13-digit EAN with leading 0
-        if (/^\d+$/.test(code) && /^\d+$/.test(dbCode)) {
-          if (dbCode.replace(/^0+/, '') === stripped && stripped.length >= 7) {
-            return true;
-          }
-        }
-        return false;
+      const stripped = code.replace(/^0+/, "");
+      return state.foodDb.find((food) => {
+        const db = cleanBarcodeStr(food.barcode);
+        if (!db) return false;
+        if (db === code) return true;
+        return /^\d+$/.test(code) && /^\d+$/.test(db) && db.replace(/^0+/, "") === stripped && stripped.length >= 7;
       }) || null;
     }
 
-    function populateBarcodeMapSelect() {
-      const sel = document.getElementById('bc-map-existing-select');
-      if (!sel) return;
-      sel.innerHTML = '<option value="">-- 或於下方自行輸入新食物名稱 --</option>' +
-        state.foodDb.map((f, idx) => `<option value="${idx}">${f.name}（保存期 ${f.days} 日）</option>`).join('');
-    }
-
-    function lookupBarcode(rawCode) {
-      const code = cleanBarcodeStr(rawCode);
-      if (!code) return;
-
-      const matched = findFoodByBarcode(code);
-      const resCard = document.getElementById('barcode-result-card');
-      const notFoundCard = document.getElementById('barcode-notfound-card');
-
-      if (matched) {
-        state.bcSelectedFood = matched;
-        state.bcQty = 1;
-        const today = formatDate(new Date());
-        document.getElementById('bc-food-name').textContent = matched.name;
-        document.getElementById('bc-code-display').textContent = `條碼：${code}`;
-        document.getElementById('bc-shelf-days').textContent = `${matched.days} 日`;
-        document.getElementById('bc-input-date').textContent = today;
-        document.getElementById('bc-expiry-date').value = addDays(today, matched.days);
-        document.getElementById('bc-qty-val').textContent = '1';
-
-        notFoundCard.classList.add('hidden');
-        resCard.classList.remove('hidden');
-        showToast(`成功對應：${matched.name}`, 'success');
-      } else {
-        state.bcSelectedFood = null;
-        populateBarcodeMapSelect();
-        document.getElementById('bc-unknown-code').textContent = code;
-        document.getElementById('bc-new-name').value = '';
-        document.getElementById('bc-new-days').value = '7';
-        resCard.classList.add('hidden');
-        notFoundCard.classList.remove('hidden');
-        showToast(`已掃到條碼 ${code}（請綁定食物）`, 'warning');
+    function decodeRgba(rgba, width, height, tryHarder) {
+      const Z = window.ZXing;
+      if (!Z) throw new Error("條碼元件仍在下載，請等幾秒再試");
+      const lum = new Uint8ClampedArray(width * height);
+      const pixels = Math.min(lum.length, Math.floor(rgba.length / 4));
+      for (let i = 0; i < pixels; i++) {
+        const o = i * 4;
+        lum[i] = (rgba[o] + rgba[o + 1] + rgba[o + 1] + rgba[o + 2]) >> 2;
       }
-    }
-
-    // Initialize Best Available Barcode Decoder:
-    // 1. Native BarcodeDetector (with 1D format check)
-    // 2. ZBar WebAssembly BarcodeDetector Polyfill (barcodeDetectorPolyfill)
-    // 3. Quagga2 Canvas Fallback
-    async function initBarcodeEngine() {
-      if (state.bcDetector || state.bcEngineName === 'Quagga2') return;
-
-      // Check Native BarcodeDetector first
-      if ('BarcodeDetector' in window) {
+      const source = new Z.RGBLuminanceSource(lum, width, height);
+      const reader = new Z.MultiFormatReader();
+      const hints = new Map();
+      hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [
+        Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A,
+        Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF
+      ]);
+      if (tryHarder) hints.set(Z.DecodeHintType.TRY_HARDER, true);
+      reader.setHints(hints);
+      for (const Binarizer of [Z.HybridBinarizer, Z.GlobalHistogramBinarizer]) {
         try {
-          const supported = await window.BarcodeDetector.getSupportedFormats();
-          if (supported.includes('ean_13')) {
-            state.bcDetector = new window.BarcodeDetector({
-              formats: SUPPORTED_BARCODE_FORMATS.filter(f => supported.includes(f))
-            });
-            state.bcEngineName = '原生硬體 BarcodeDetector';
-            return;
-          }
-        } catch (e) {}
-      }
-
-      // Check ZBar WASM Polyfill (exposed as window.barcodeDetectorPolyfill or BarcodeDetectorPolyfill)
-      const polyfillNS = window.barcodeDetectorPolyfill || window.BarcodeDetectorPolyfill;
-      const PolyfillClass = polyfillNS ? (polyfillNS.BarcodeDetectorPolyfill || polyfillNS.BarcodeDetector || polyfillNS) : null;
-      if (typeof PolyfillClass === 'function') {
-        try {
-          state.bcDetector = new PolyfillClass({ formats: SUPPORTED_BARCODE_FORMATS });
-          state.bcEngineName = 'ZBar WASM 高速引擎';
-          return;
-        } catch (e) {
-          console.warn('ZBar WASM init error:', e);
-        }
-      }
-
-      // Fallback to Quagga2
-      if (typeof Quagga !== 'undefined') {
-        state.bcEngineName = 'Quagga2 一維引擎';
-        return;
-      }
-
-      throw new Error('條碼引擎仍在下載中，請等 2 秒再按');
-    }
-
-    // Decode a canvas frame using either BarcodeDetector (Native/WASM) or Quagga2
-    async function decodeCanvasFrame(canvas) {
-      if (state.bcDetector) {
-        const barcodes = await state.bcDetector.detect(canvas);
-        if (barcodes && barcodes.length > 0) {
-          for (const b of barcodes) {
-            const val = cleanBarcodeStr(b.rawValue);
-            if (val.length >= 6) return val;
-          }
-        }
-        return null;
-      }
-
-      if (typeof Quagga !== 'undefined') {
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-        return new Promise((resolve) => {
-          Quagga.decodeSingle({
-            src: dataUrl,
-            numOfWorkers: 0,
-            locate: true,
-            inputStream: { size: Math.max(canvas.width, canvas.height) },
-            decoder: {
-              readers: ['ean_reader', 'ean_8_reader', 'upc_reader', 'upc_e_reader', 'code_128_reader']
-            }
-          }, (result) => {
-            if (result && result.codeResult && result.codeResult.code) {
-              resolve(cleanBarcodeStr(result.codeResult.code));
-            } else {
-              resolve(null);
-            }
-          });
-        });
+          const text = cleanBarcodeStr(reader.decode(new Z.BinaryBitmap(new Binarizer(source))).getText());
+          if (text.length >= 6) return text;
+        } catch (e) { reader.reset(); }
       }
       return null;
     }
-
-    async function populateCameraList() {
+    async function nativeDetector() {
+      if (!("BarcodeDetector" in window)) return null;
       try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const cams = devices.filter(d => d.kind === 'videoinput');
-        const sel = document.getElementById('bc-camera-select');
-        if (cams.length === 0) return;
-        sel.innerHTML = cams.map((c, idx) => {
-          const label = c.label || `鏡頭 ${idx + 1}`;
-          const selected = c.deviceId === state.bcDeviceId ? 'selected' : '';
-          return `<option value="${c.deviceId}" ${selected}>${label}</option>`;
-        }).join('');
+        const supported = await window.BarcodeDetector.getSupportedFormats();
+        if (!supported.includes("ean_13")) return null;
+        const formats = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf"].filter((f) => supported.includes(f));
+        return new window.BarcodeDetector({ formats });
+      } catch (e) { return null; }
+    }
+    function cameraError(err) {
+      const name = err && err.name;
+      if (name === "NotAllowedError") return "相機權限被拒絕。可改用「影相即掃」。";
+      if (name === "NotFoundError" || name === "DevicesNotFoundError") return "呢部裝置搵唔到鏡頭。可改用「影相即掃」。";
+      if (name === "NotReadableError") return "鏡頭被其他程式佔用。";
+      if (!window.isSecureContext) return "鏡頭只可以喺 HTTPS 或 localhost 使用。可改用「影相即掃」。";
+      return (err && err.message) || "無法開啟鏡頭。可改用「影相即掃」。";
+    }
+    function playBeep() {
+      try {
+        if (navigator.vibrate) navigator.vibrate(80);
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 1046.5;
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.15);
       } catch (e) {}
     }
-
-    async function toggleBarcodeCamera(preferredDeviceId = '') {
-      if (state.isBarcodeCamOn && !preferredDeviceId) {
-        stopBarcodeCamera();
-        return;
-      }
-      if (state.isBarcodeCamOn && preferredDeviceId) {
-        stopBarcodeCamera();
-      }
-
-      const btn = document.getElementById('btn-toggle-barcode-cam');
-      const video = document.getElementById('barcode-video');
-      const placeholder = document.getElementById('barcode-placeholder');
-      const overlay = document.getElementById('barcode-overlay');
-      const controls = document.getElementById('bc-cam-controls');
-      const torchBtn = document.getElementById('btn-bc-torch');
-
+    function acceptLive(code) {
+      if (isStandardGtin(code)) { state.bcLast = ""; return isValidGtin(code); }
+      if (!isTrusted(code)) return false;
+      if (state.bcLast === code) return true;
+      state.bcLast = code;
+      return false;
+    }
+    function stopBarcodeCamera() {
+      state.bcOn = false;
+      clearTimeout(state.bcTimer);
+      if (state.bcStream) state.bcStream.getTracks().forEach((t) => t.stop());
+      state.bcStream = null;
+      const video = $("barcode-video");
+      video.srcObject = null;
+      video.classList.add("hidden");
+      video.style.transform = "scale(1)";
+      $("barcode-overlay").classList.add("hidden");
+      $("barcode-overlay").classList.remove("flex");
+      $("bc-cam-controls").classList.add("hidden");
+      $("barcode-placeholder").classList.remove("hidden");
+      const btn = $("btn-toggle-barcode-cam");
+      btn.textContent = "開啟鏡頭";
+      btn.className = "shrink-0 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-white";
+      $("bc-engine-status").textContent = "引擎：待機中";
+    }
+    async function startBarcodeCamera(deviceId) {
+      if (state.bcOn) stopBarcodeCamera();
+      const video = $("barcode-video");
+      $("bc-engine-status").textContent = "引擎：正在啟動鏡頭與解碼器...";
       try {
-        document.getElementById('bc-engine-status').textContent = '引擎：正在啟動鏡頭與解碼器...';
-        await initBarcodeEngine();
-
-        const videoConstraints = preferredDeviceId
-          ? { deviceId: { exact: preferredDeviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-          : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } };
-
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraints,
-          audio: false
+          audio: false,
+          video: deviceId
+            ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+            : { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }
         });
-
         state.bcStream = stream;
         const track = stream.getVideoTracks()[0];
-        const settings = track.getSettings ? track.getSettings() : {};
-        state.bcDeviceId = settings.deviceId || preferredDeviceId || '';
-
-        // Enable continuous autofocus & detect hardware zoom/torch capabilities
-        state.bcHwZoomSupported = false;
-        state.bcTorchOn = false;
-        torchBtn.classList.add('hidden');
-
-        if (track.getCapabilities) {
-          try {
-            const caps = track.getCapabilities();
-            const adv = {};
-            if (caps.focusMode && caps.focusMode.includes('continuous')) {
-              adv.focusMode = 'continuous';
-            }
-            if (caps.zoom) {
-              state.bcHwZoomSupported = true;
-              const slider = document.getElementById('bc-zoom-slider');
-              slider.min = caps.zoom.min || 1;
-              slider.max = Math.min(caps.zoom.max || 3, 4);
-              slider.step = caps.zoom.step || 0.1;
-            }
-            if (caps.torch) {
-              torchBtn.classList.remove('hidden');
-            }
-            if (Object.keys(adv).length > 0) {
-              await track.applyConstraints({ advanced: [adv] });
-            }
-          } catch (e) {}
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        state.bcHwZoom = Boolean(caps.zoom);
+        state.bcTorch = false;
+        const torchBtn = $("btn-bc-torch");
+        torchBtn.classList.toggle("hidden", !caps.torch);
+        if (caps.focusMode && caps.focusMode.includes("continuous")) {
+          try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
         }
-
+        if (caps.zoom) {
+          const slider = $("bc-zoom-slider");
+          slider.min = caps.zoom.min || 1;
+          slider.max = Math.min(caps.zoom.max || 3, 4);
+        }
         video.srcObject = stream;
+        video.playsInline = true;
+        video.muted = true;
         await video.play();
-
-        await populateCameraList();
-
-        // Reset zoom UI
+        state.bcDeviceId = (track.getSettings && track.getSettings().deviceId) || deviceId || "";
+        const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+        $("bc-camera-select").innerHTML = '<option value="">預設後置鏡頭</option>' + cams.map((cam, i) => {
+          const label = cam.label || ("鏡頭 " + (i + 1));
+          const selected = cam.deviceId === state.bcDeviceId ? " selected" : "";
+          return '<option value="' + esc(cam.deviceId) + '"' + selected + '>' + esc(label) + '</option>';
+        }).join("");
         state.bcZoom = 1;
-        document.getElementById('bc-zoom-slider').value = '1';
-        document.getElementById('bc-zoom-label').textContent = '1.0x';
-        video.style.transform = 'scale(1)';
-
-        placeholder.classList.add('hidden');
-        video.classList.remove('hidden');
-        overlay.classList.remove('hidden');
-        controls.classList.remove('hidden');
-
-        state.isBarcodeCamOn = true;
-        state.bcFrameCount = 0;
-        state.bcLastCandidate = '';
-        state.bcCandidateStreak = 0;
-
-        btn.textContent = '關閉鏡頭';
-        btn.classList.remove('bg-sky-500', 'hover:bg-sky-600');
-        btn.classList.add('bg-rose-500', 'hover:bg-rose-600');
-
-        const resText = video.videoWidth ? `${video.videoWidth}x${video.videoHeight}` : 'HD';
-        document.getElementById('bc-engine-status').textContent = `${state.bcEngineName} (${resText})`;
-
-        startBarcodeScanLoop();
-      } catch (err) {
-        console.error('Barcode Camera Error:', err);
-        document.getElementById('bc-engine-status').textContent = '引擎：開啟鏡頭失敗';
-        showToast(err.message || '無法開啟鏡頭，請確認 HTTPS 並允許相機權限', 'error');
-      }
-    }
-
-    function stopBarcodeCamera() {
-      if (state.bcScanTimer) {
-        clearTimeout(state.bcScanTimer);
-        state.bcScanTimer = null;
-      }
-      if (state.bcStream) {
-        state.bcStream.getTracks().forEach(t => t.stop());
-        state.bcStream = null;
-      }
-      state.isBarcodeCamOn = false;
-
-      const video = document.getElementById('barcode-video');
-      video.srcObject = null;
-      video.classList.add('hidden');
-      video.style.transform = 'scale(1)';
-
-      document.getElementById('barcode-overlay').classList.add('hidden');
-      document.getElementById('bc-cam-controls').classList.add('hidden');
-      document.getElementById('barcode-placeholder').classList.remove('hidden');
-
-      const btn = document.getElementById('btn-toggle-barcode-cam');
-      btn.textContent = '開啟鏡頭';
-      btn.classList.remove('bg-rose-500', 'hover:bg-rose-600');
-      btn.classList.add('bg-sky-500', 'hover:bg-sky-600');
-      document.getElementById('bc-engine-status').textContent = '引擎：待機中';
-    }
-
-    function startBarcodeScanLoop() {
-      if (!state.bcCanvas) {
-        state.bcCanvas = document.createElement('canvas');
-      }
-      const video = document.getElementById('barcode-video');
-      const canvas = state.bcCanvas;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-
-      const scanStep = async () => {
-        if (!state.isBarcodeCamOn || !state.bcStream) return;
-
-        if (video.readyState >= 2 && video.videoWidth > 0) {
-          try {
-            const vw = video.videoWidth;
-            const vh = video.videoHeight;
-            // Apply digital center crop if software zoom > 1, plus horizontal barcode band focus
-            const zoomFactor = state.bcHwZoomSupported ? 1 : (state.bcZoom || 1);
-            const cropW = Math.floor((vw * 0.88) / zoomFactor);
-            const cropH = Math.floor((vh * 0.62) / zoomFactor);
-            const sx = Math.floor((vw - cropW) / 2);
-            const sy = Math.floor((vh - cropH) / 2);
-
-            const targetW = Math.min(1280, cropW);
-            const targetH = Math.floor(cropH * (targetW / cropW));
-            canvas.width = targetW;
-            canvas.height = targetH;
-            ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, targetW, targetH);
-
-            state.bcFrameCount++;
-            document.getElementById('bc-fps-status').textContent = `已掃描 ${state.bcFrameCount} 幀`;
-
-            const code = await decodeCanvasFrame(canvas);
-            if (code) {
-              // Confirm immediately if valid GTIN checksum, otherwise require 2 matching frames
-              const validChecksum = isValidGtinChecksum(code);
-              if (validChecksum || state.bcLastCandidate === code) {
-                playScanBeep();
-                document.getElementById('input-barcode-manual').value = code;
+        $("bc-zoom-slider").value = "1";
+        $("bc-zoom-label").textContent = "1.0x";
+        $("barcode-placeholder").classList.add("hidden");
+        video.classList.remove("hidden");
+        $("barcode-overlay").classList.remove("hidden");
+        $("barcode-overlay").classList.add("flex");
+        $("bc-cam-controls").classList.remove("hidden");
+        state.bcOn = true;
+        state.bcFrames = 0;
+        state.bcLast = "";
+        const btn = $("btn-toggle-barcode-cam");
+        btn.textContent = "關閉鏡頭";
+        btn.className = "shrink-0 rounded-xl bg-rose-500 px-3.5 py-2 text-xs font-bold text-white";
+        const native = await nativeDetector();
+        const engine = native ? "原生 BarcodeDetector" : "ZXing 一維解碼";
+        const res = video.videoWidth ? (video.videoWidth + "×" + video.videoHeight) : "HD";
+        $("bc-engine-status").textContent = engine + "（" + res + "）";
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        const scan = async () => {
+          if (!state.bcOn) return;
+          if (video.readyState >= 2 && video.videoWidth) {
+            try {
+              const zoom = state.bcHwZoom ? 1 : Math.max(1, state.bcZoom);
+              const cropW = Math.max(32, Math.floor(video.videoWidth * 0.9 / zoom));
+              const cropH = Math.max(32, Math.floor(video.videoHeight * 0.48 / zoom));
+              const sx = Math.floor((video.videoWidth - cropW) / 2);
+              const sy = Math.floor((video.videoHeight - cropH) / 2);
+              const targetW = Math.min(1100, cropW);
+              const targetH = Math.max(32, Math.floor(cropH * (targetW / cropW)));
+              canvas.width = targetW; canvas.height = targetH;
+              ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, targetW, targetH);
+              state.bcFrames += 1;
+              $("bc-fps-status").textContent = "已掃描 " + state.bcFrames + " 幀";
+              let code = null;
+              if (native) {
+                const found = await native.detect(canvas);
+                const hit = found.find((item) => (item.rawValue || "").trim().length >= 6);
+                if (hit) code = hit.rawValue.trim();
+              }
+              if (!code) {
+                const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                code = decodeRgba(image.data, canvas.width, canvas.height, state.bcFrames % 3 === 0);
+              }
+              if (code && acceptLive(cleanBarcodeStr(code))) {
+                playBeep();
                 stopBarcodeCamera();
                 lookupBarcode(code);
                 return;
-              } else {
-                state.bcLastCandidate = code;
               }
-            }
-          } catch (err) {
-            console.warn('Frame scan warning:', err);
+            } catch (e) {}
           }
-        }
-
-        if (state.isBarcodeCamOn) {
-          state.bcScanTimer = setTimeout(scanStep, 110);
-        }
-      };
-
-      scanStep();
-    }
-
-    // Instant Photo Barcode Decode (Native Phone Camera Autofocus -> Multi-scale Decode)
-    async function handlePhotoBarcodeScan(file) {
-      if (!file) return;
-      showToast('正在高精度解析相片中的條碼...', 'info');
-      try {
-        await initBarcodeEngine();
-        const imgUrl = URL.createObjectURL(file);
-        const img = new Image();
-        await new Promise((res, rej) => {
-          img.onload = res;
-          img.onerror = rej;
-          img.src = imgUrl;
-        });
-
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-
-        // Pass 1: Full image scaled to 1600px max
-        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-        canvas.width = Math.floor(img.width * scale);
-        canvas.height = Math.floor(img.height * scale);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        let code = await decodeCanvasFrame(canvas);
-
-        // Pass 2: Center 65% crop at full detail (if barcode is small in center)
-        if (!code) {
-          const cw = Math.floor(img.width * 0.65);
-          const ch = Math.floor(img.height * 0.65);
-          const sx = Math.floor((img.width - cw) / 2);
-          const sy = Math.floor((img.height - ch) / 2);
-          const s2 = Math.min(1, 1400 / Math.max(cw, ch));
-          canvas.width = Math.floor(cw * s2);
-          canvas.height = Math.floor(ch * s2);
-          ctx.drawImage(img, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
-          code = await decodeCanvasFrame(canvas);
-        }
-
-        URL.revokeObjectURL(imgUrl);
-
-        if (code) {
-          playScanBeep();
-          document.getElementById('input-barcode-manual').value = code;
-          if (state.isBarcodeCamOn) stopBarcodeCamera();
-          lookupBarcode(code);
-        } else {
-          showToast('相片未能辨識出條碼，請確保條碼清晰且光線充足再試', 'error');
-        }
+          if (state.bcOn) state.bcTimer = setTimeout(scan, 140);
+        };
+        scan();
       } catch (err) {
-        console.error(err);
-        showToast(`相片解碼失敗：${err.message}`, 'error');
+        stopBarcodeCamera();
+        $("bc-engine-status").textContent = "引擎：開啟鏡頭失敗";
+        showToast(cameraError(err), "error");
       }
     }
-
-    async function toggleBarcodeCamera() {
-      const btn = document.getElementById('btn-toggle-barcode-cam');
-      const placeholder = document.getElementById('barcode-placeholder');
-
-      if (state.isBarcodeCamOn) {
-        await stopBarcodeCamera();
-        return;
-      }
-
-      if (typeof Html5Qrcode === 'undefined') {
-        showToast('條碼掃描元件仍在載入中，請稍候再試', 'warning');
-        return;
-      }
-
-      try {
-        placeholder.classList.add('hidden');
-        const formatsToSupport = [
-          Html5QrcodeSupportedFormats.EAN_13,
-          Html5QrcodeSupportedFormats.EAN_8,
-          Html5QrcodeSupportedFormats.UPC_A,
-          Html5QrcodeSupportedFormats.UPC_E,
-          Html5QrcodeSupportedFormats.CODE_128
-        ];
-        state.html5QrCode = new Html5Qrcode('barcode-reader', { formatsToSupport });
-        await state.html5QrCode.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 250, height: 110 } },
-          (decodedText) => {
-            const clean = String(decodedText).trim();
-            document.getElementById('input-barcode-manual').value = clean;
-            lookupBarcode(clean);
-            stopBarcodeCamera();
-          },
-          () => {}
-        );
-        state.isBarcodeCamOn = true;
-        btn.textContent = '關閉鏡頭';
-        btn.classList.replace('bg-sky-500', 'bg-rose-500');
-      } catch (err) {
-        console.error('Barcode Cam Error:', err);
-        placeholder.classList.remove('hidden');
-        showToast('無法開啟鏡頭，請確認已使用 HTTPS 並允許鏡頭權限', 'error');
-      }
-    }
-
-    async function stopBarcodeCamera() {
-      const btn = document.getElementById('btn-toggle-barcode-cam');
-      const placeholder = document.getElementById('barcode-placeholder');
-      if (state.html5QrCode && state.isBarcodeCamOn) {
+    async function decodeImage(img) {
+      const native = await nativeDetector();
+      if (native) {
         try {
-          await state.html5QrCode.stop();
-          await state.html5QrCode.clear();
+          const found = await native.detect(img);
+          for (const item of found) if (isTrusted(item.rawValue || "")) return cleanBarcodeStr(item.rawValue);
         } catch (e) {}
       }
-      state.isBarcodeCamOn = false;
-      btn.textContent = '開啟鏡頭';
-      btn.classList.remove('bg-rose-500');
-      btn.classList.add('bg-sky-500');
-      placeholder.classList.remove('hidden');
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const attempts = [];
+      const addFull = (maxSide) => {
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+        attempts.push({ sx: 0, sy: 0, sw: img.naturalWidth || img.width, sh: img.naturalHeight || img.height, dw: Math.max(32, Math.floor((img.naturalWidth || img.width) * scale)), dh: Math.max(32, Math.floor((img.naturalHeight || img.height) * scale)) });
+      };
+      addFull(1800); addFull(1200); addFull(800);
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const bandH = Math.floor(h * 0.42);
+      attempts.push({ sx: 0, sy: Math.floor((h - bandH) / 2), sw: w, sh: bandH, dw: Math.max(32, Math.floor(w * Math.min(1, 1600 / w))), dh: Math.max(32, Math.floor(bandH * Math.min(1, 1600 / w))) });
+      for (const crop of attempts) {
+        canvas.width = crop.dw; canvas.height = crop.dh;
+        ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.dw, crop.dh);
+        const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = decodeRgba(image.data, canvas.width, canvas.height, true);
+        if (code && isTrusted(code)) return code;
+      }
+      return null;
     }
-
-    // =========================================================================
-    // 6. AI CAMERA RECOGNITION (TEACHABLE MACHINE & BUILT-IN MOBILENET + KNN)
-    // =========================================================================
-    async function loadTeachableMachine(url) {
-      const cleanUrl = url.trim().replace(/\/?$/, '/');
-      if (!cleanUrl.startsWith('http')) {
-        showToast('請輸入有效的 Teachable Machine 網址', 'warning');
-        return;
-      }
-      if (typeof tmImage === 'undefined') {
-        showToast('Teachable Machine 元件載入中，請稍候', 'warning');
-        return;
-      }
-      const statusEl = document.getElementById('tm-status');
-      statusEl.textContent = '載入模型中...';
-      try {
-        state.tmModel = await tmImage.load(cleanUrl + 'model.json', cleanUrl + 'metadata.json');
-        state.tmUrl = cleanUrl;
-        localStorage.setItem('sf_tm_url', cleanUrl);
-        state.aiEngine = 'tm';
-        statusEl.textContent = '✅ 已成功載入 Teachable Machine 模型！';
-        document.getElementById('ai-engine-badge').textContent = '引擎：Teachable Machine 模型';
-        showToast('Teachable Machine 模型載入成功', 'success');
-      } catch (err) {
-        console.error(err);
-        statusEl.textContent = `❌ 載入失敗：${err.message}`;
-        showToast('載入 Teachable Machine 模型失敗', 'error');
-      }
-    }
-
-    async function ensureMobileNetKNN() {
-      if (!state.mobilenetModel) {
-        if (typeof mobilenet === 'undefined' || typeof knnClassifier === 'undefined') {
-          throw new Error('TensorFlow.js 元件仍在載入中，請稍候');
-        }
-        showToast('正在載入 MobileNet AI 核心...', 'info');
-        state.mobilenetModel = await mobilenet.load();
-      }
-      if (!state.knnClassifier) {
-        state.knnClassifier = knnClassifier.create();
-      }
-    }
-
-    async function toggleAiCamera() {
-      const video = document.getElementById('ai-video');
-      const placeholder = document.getElementById('ai-placeholder');
-      const overlay = document.getElementById('ai-overlay');
-      const btn = document.getElementById('btn-toggle-ai-cam');
-      const captureBtn = document.getElementById('btn-ai-capture');
-
-      if (state.aiStream) {
-        stopAiCamera();
-        return;
-      }
-
-      if (!state.aiEngine) {
-        showToast('請先於「⚙️ 開發者」載入 Teachable Machine 或訓練內置模型', 'warning');
-        return;
-      }
-
-      try {
-        state.aiStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-        video.srcObject = state.aiStream;
-        await video.play();
-        video.classList.remove('hidden');
-        placeholder.classList.add('hidden');
-        overlay.classList.remove('hidden');
-        btn.textContent = '關閉鏡頭';
-        btn.classList.replace('bg-sky-500', 'bg-rose-500');
-        captureBtn.disabled = false;
-        captureBtn.className = 'w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition active:scale-[0.98]';
-        runAiPredictionLoop();
-      } catch (err) {
-        showToast('無法開啟 AI 鏡頭，請確認 HTTPS 與鏡頭權限', 'error');
-      }
-    }
-
-    function stopAiCamera() {
-      if (state.aiLoopId) cancelAnimationFrame(state.aiLoopId);
-      state.aiLoopId = null;
-      if (state.aiStream) {
-        state.aiStream.getTracks().forEach(t => t.stop());
-        state.aiStream = null;
-      }
-      document.getElementById('ai-video').classList.add('hidden');
-      document.getElementById('ai-placeholder').classList.remove('hidden');
-      document.getElementById('ai-overlay').classList.add('hidden');
-      const btn = document.getElementById('btn-toggle-ai-cam');
-      btn.textContent = '開啟 AI 鏡頭';
-      btn.classList.remove('bg-rose-500');
-      btn.classList.add('bg-sky-500');
-      const captureBtn = document.getElementById('btn-ai-capture');
-      captureBtn.disabled = true;
-      captureBtn.className = 'w-full py-2.5 rounded-xl bg-slate-200 text-slate-400 font-bold text-xs transition disabled:cursor-not-allowed';
-    }
-
-    async function runAiPredictionLoop() {
-      const video = document.getElementById('ai-video');
-      if (!state.aiStream || video.readyState < 2) {
-        state.aiLoopId = requestAnimationFrame(runAiPredictionLoop);
-        return;
-      }
-      try {
-        let bestLabel = '';
-        let bestConf = 0;
-
-        if (state.aiEngine === 'tm' && state.tmModel) {
-          const preds = await state.tmModel.predict(video);
-          preds.sort((a, b) => b.probability - a.probability);
-          if (preds[0]) {
-            bestLabel = preds[0].className;
-            bestConf = Math.round(preds[0].probability * 100);
-          }
-        } else if (state.aiEngine === 'knn' && state.knnClassifier && state.knnClassifier.getNumClasses() > 0) {
-          const activation = state.mobilenetModel.infer(video, true);
-          const result = await state.knnClassifier.predictClass(activation);
-          activation.dispose();
-          bestLabel = result.label;
-          bestConf = Math.round((result.confidences[result.label] || 0) * 100);
-        }
-
-        if (bestLabel) {
-          state.aiLatestLabel = bestLabel;
-          document.getElementById('ai-live-label').textContent = bestLabel;
-          document.getElementById('ai-live-conf').textContent = `${bestConf}%`;
-        }
-      } catch (e) {}
-
-      if (state.aiStream) {
-        state.aiLoopId = requestAnimationFrame(runAiPredictionLoop);
-      }
-    }
-
-    // Developer Built-in KNN Trainer Camera
-    async function toggleTrainCamera() {
-      const video = document.getElementById('train-video');
-      const ph = document.getElementById('train-placeholder');
-      const btn = document.getElementById('btn-toggle-train-cam');
-      const sampleBtn = document.getElementById('btn-train-sample');
-
-      if (state.trainStream) {
-        state.trainStream.getTracks().forEach(t => t.stop());
-        state.trainStream = null;
-        video.classList.add('hidden');
-        ph.classList.remove('hidden');
-        btn.textContent = '開啟訓練鏡頭';
-        sampleBtn.disabled = true;
-        return;
-      }
-
-      try {
-        await ensureMobileNetKNN();
-        state.trainStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-        video.srcObject = state.trainStream;
-        await video.play();
-        video.classList.remove('hidden');
-        ph.classList.add('hidden');
-        btn.textContent = '關閉訓練鏡頭';
-        sampleBtn.disabled = false;
-      } catch (err) {
-        showToast(err.message || '無法開啟訓練鏡頭', 'error');
-      }
-    }
-
-    function updateKnnSummary() {
-      const el = document.getElementById('knn-samples-summary');
-      const entries = Object.entries(state.knnCounts);
-      if (entries.length === 0) {
-        el.textContent = '尚未收集任何訓練樣本。';
-        return;
-      }
-      el.innerHTML = entries.map(([name, cnt]) => `<span class="inline-block mr-2 mb-1 px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800 font-semibold">${name}: ${cnt} 張</span>`).join('');
-    }
-
-    // =========================================================================
-    // 7. RENDERING UI (BROWSE MODE & FOOD DB)
-    // =========================================================================
-    function renderInventory() {
-      const listEl = document.getElementById('inventory-list');
-      const search = (document.getElementById('browse-search').value || '').trim().toLowerCase();
-
-      let totalQty = 0;
-      let soonCount = 0;
-      let expiredCount = 0;
-
-      const enriched = state.inventory.map(item => {
-        const diff = diffDaysFromToday(item.expiryDate);
-        totalQty += Number(item.qty) || 1;
-        let status = 'fresh';
-        if (diff < 0) {
-          status = 'expired';
-          expiredCount++;
-        } else if (diff <= 3) {
-          status = 'soon';
-          soonCount++;
-        }
-        return { ...item, diff, status };
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("無法讀取相片"));
+        img.src = src;
       });
-
-      document.getElementById('stat-total').textContent = totalQty;
-      document.getElementById('stat-soon').textContent = soonCount;
-      document.getElementById('stat-expired').textContent = expiredCount;
-
-      const badge = document.getElementById('nav-badge');
-      if (state.inventory.length > 0) {
-        badge.textContent = state.inventory.length;
-        badge.classList.remove('hidden');
+    }
+    async function decodeFile(file) {
+      showToast("正在解析條碼...", "info");
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await loadImage(url);
+        const code = await decodeImage(img);
+        if (!code) { showToast("未能辨識條碼。請將條碼放平、補光，再試一次。", "error"); return; }
+        playBeep();
+        if (state.bcOn) stopBarcodeCamera();
+        lookupBarcode(code);
+      } catch (err) {
+        showToast(err.message || "解碼失敗", "error");
+      } finally { URL.revokeObjectURL(url); }
+    }
+    function lookupBarcode(raw) {
+      const code = cleanBarcodeStr(raw);
+      if (!code) return;
+      $("input-barcode-manual").value = code;
+      const food = findFood(code);
+      if (food) {
+        state.bcFood = food;
+        state.bcQty = 1;
+        const today = todayString();
+        $("bc-food-name").textContent = food.name;
+        $("bc-code-display").textContent = "條碼：" + code;
+        $("bc-shelf-days").textContent = food.days + " 日";
+        $("bc-input-date").textContent = today;
+        $("bc-expiry-date").value = addDays(today, food.days);
+        $("bc-qty-val").textContent = "1";
+        $("barcode-notfound-card").classList.add("hidden");
+        $("barcode-result-card").classList.remove("hidden");
+        showToast("成功對應：" + food.name, "success");
       } else {
-        badge.classList.add('hidden');
+        state.bcFood = null;
+        $("bc-unknown-code").textContent = code;
+        $("bc-new-name").value = "";
+        $("bc-new-days").value = "7";
+        fillMapSelect();
+        $("barcode-result-card").classList.add("hidden");
+        $("barcode-notfound-card").classList.remove("hidden");
+        showToast("已掃到條碼 " + code + "，請綁定食物", "warning");
       }
+    }
+    function fillMapSelect() {
+      $("bc-map-existing-select").innerHTML = '<option value="">或於下方輸入新食物名稱</option>' +
+        state.foodDb.map((food, i) => '<option value="' + i + '">' + esc(food.name) + "（保存期 " + food.days + " 日）</option>").join("");
+    }
 
-      const filtered = enriched
-        .filter(item => {
-          if (state.currentFilter !== 'all' && item.status !== state.currentFilter) return false;
-          if (search && !item.name.toLowerCase().includes(search)) return false;
-          return true;
-        })
+    function parseFood(value) {
+      if (!Array.isArray(value)) return [];
+      return value.map((row) => {
+        if (Array.isArray(row)) {
+          const name = String(row[0] || "").trim();
+          if (!name || name === "食品名稱") return null;
+          return { name, days: parseInt(row[1], 10) || 7, barcode: cleanBarcodeStr(row[2]) };
+        }
+        const name = String(row.name || row["食品名稱"] || "").trim();
+        if (!name) return null;
+        return { name, days: parseInt(row.days || row["保存期（日數）"] || 7, 10) || 7, barcode: cleanBarcodeStr(row.barcode || row.Barcode) };
+      }).filter(Boolean);
+    }
+    function parseInv(value) {
+      if (!Array.isArray(value)) return [];
+      return value.map((row, index) => {
+        const cells = Array.isArray(row) ? row : [row.name || row["食品名稱"], row.inputDate || row["輸入日期"], row.qty || row["數量"], row.expiryDate || row["過期日期"]];
+        const name = String(cells[0] || "").trim();
+        if (!name || name === "食品名稱") return null;
+        return { id: "gs_" + index + "_" + name, name, inputDate: normalizeDate(cells[1]), qty: parseInt(cells[2], 10) || 1, expiryDate: normalizeDate(cells[3]), pending: false };
+      }).filter(Boolean);
+    }
+    async function pullSheet(silent) {
+      if (!state.gasUrl) { setSync("local", "本機模式"); return; }
+      if (!allowedGas(state.gasUrl)) { setSync("error", "網址不正確"); if (!silent) showToast("請貼上 script.google.com 的 /exec 網址", "error"); return; }
+      setSync("syncing", "同步中");
+      try {
+        const sep = state.gasUrl.includes("?") ? "&" : "?";
+        const res = await fetch(state.gasUrl + sep + "action=get&_t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (data.status === "error") throw new Error(data.message || "GAS 回傳錯誤");
+        const remoteDb = parseFood(data.foodDb);
+        if (remoteDb.length) {
+          const localByName = new Map(state.foodDb.map((item) => [item.name, item]));
+          const seen = new Set();
+          const merged = remoteDb.map((item) => {
+            seen.add(item.name);
+            const prev = localByName.get(item.name);
+            return { name: item.name, days: item.days || (prev && prev.days) || 7, barcode: item.barcode || (prev && prev.barcode) || "" };
+          });
+          state.foodDb.forEach((item) => { if (!seen.has(item.name)) merged.push(item); });
+          state.foodDb = merged;
+        }
+        if (Array.isArray(data.inventory)) {
+          const remote = parseInv(data.inventory);
+          const pending = state.inventory.filter((item) => item.pending);
+          pending.forEach((item) => {
+            if (!remote.some((row) => row.name === item.name && row.expiryDate === item.expiryDate && row.inputDate === item.inputDate)) remote.push(item);
+          });
+          state.inventory = remote;
+        }
+        saveLocal();
+        renderAll();
+        setSync("connected", "已連接 Google Sheet");
+        if (!silent) showToast("已從 Google Sheet 同步最新資料", "success");
+      } catch (err) {
+        setSync("error", "連線失敗");
+        if (!silent) showToast("讀取 Google Sheet 失敗：" + err.message, "error");
+      }
+    }
+    async function postSheet(payload) {
+      if (!state.gasUrl) return false;
+      setSync("syncing", "正在寫入");
+      try {
+        const res = await fetch(state.gasUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const json = JSON.parse(await res.text());
+        if (json.status !== "success") throw new Error(json.message || "寫入失敗");
+        setSync("connected", "已連接 Google Sheet");
+        return true;
+      } catch (err) {
+        setSync("error", "同步寫入失敗");
+        showToast("寫入 Google Sheet 失敗：" + err.message, "error");
+        return false;
+      }
+    }
+    async function addFood({ name, inputDate, qty, expiryDate }) {
+      const clean = String(name || "").trim();
+      if (!clean) { showToast("請輸入食品名稱", "warning"); return false; }
+      const item = { id: "local_" + Date.now(), name: clean, inputDate: normalizeDate(inputDate), qty: Math.max(1, parseInt(qty, 10) || 1), expiryDate: normalizeDate(expiryDate), pending: Boolean(state.gasUrl) };
+      state.inventory.push(item);
+      saveLocal();
+      renderInventory();
+      if (!state.gasUrl) { showToast("已加入「" + clean + "」到這部裝置", "success"); return true; }
+      const ok = await postSheet({ action: "add", name: item.name, inputDate: item.inputDate, qty: item.qty, expiryDate: item.expiryDate });
+      item.pending = !ok;
+      saveLocal();
+      renderInventory();
+      showToast(ok ? "已加入「" + clean + "」並同步至 Google Sheet" : "「" + clean + "」已留在本機，尚未寫入 Google Sheet", ok ? "success" : "warning");
+      return true;
+    }
+
+    function renderInventory() {
+      const search = ($("browse-search").value || "").trim().toLowerCase();
+      let total = 0, soon = 0, expired = 0, attention = 0;
+      const rows = state.inventory.map((item) => {
+        const diff = diffDays(item.expiryDate);
+        total += Number(item.qty) || 1;
+        const status = diff < 0 ? "expired" : diff <= 3 ? "soon" : "fresh";
+        if (status === "expired") expired += 1;
+        if (status === "soon") soon += 1;
+        if (diff <= 3) attention += 1;
+        return Object.assign({}, item, { diff, status });
+      }).filter((item) => (state.filter === "all" || item.status === state.filter) && (!search || item.name.toLowerCase().includes(search)))
         .sort((a, b) => a.diff - b.diff);
-
-      if (filtered.length === 0) {
-        listEl.innerHTML = `
-          <div class="bg-white rounded-2xl p-8 text-center border border-sky-100 text-slate-400">
-            <div class="text-3xl mb-2">🧊</div>
-            <p class="text-xs font-semibold">雪櫃目前沒有符合條件的食物</p>
-          </div>`;
+      $("stat-total").textContent = total;
+      $("stat-soon").textContent = soon;
+      $("stat-expired").textContent = expired;
+      $("nav-badge").textContent = attention;
+      $("nav-badge").classList.toggle("hidden", attention === 0);
+      $("nav-badge").classList.toggle("flex", attention > 0);
+      if (!rows.length) {
+        $("inventory-list").innerHTML = '<div class="rounded-2xl border border-sky-100 bg-white p-8 text-center text-slate-400"><div class="mb-2 text-3xl">🧊</div><p class="text-xs font-semibold">雪櫃目前沒有符合條件的食物</p></div>';
         return;
       }
+      $("inventory-list").innerHTML = rows.map((item) => {
+        const tag = item.diff < 0 ? ["已過期 " + Math.abs(item.diff) + " 日", "bg-rose-100 text-rose-700"]
+          : item.diff === 0 ? ["今日過期", "bg-amber-100 text-amber-800"]
+          : item.diff <= 3 ? ["剩餘 " + item.diff + " 日", "bg-amber-100 text-amber-700"]
+          : ["剩餘 " + item.diff + " 日", "bg-emerald-100 text-emerald-700"];
+        const pending = item.pending ? '<span class="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">未同步</span>' : "";
+        return '<article class="flex items-center justify-between gap-2 rounded-2xl border border-sky-100 bg-white p-3.5 shadow-sm"><div class="min-w-0 flex-1"><div class="mb-1 flex items-center gap-2"><h3 class="truncate text-sm font-bold">' + esc(item.name) + '</h3><span class="shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-bold ' + tag[1] + '">' + tag[0] + '</span>' + pending + '</div><div class="flex gap-3 text-[11px] text-slate-500"><span>輸入：' + esc(item.inputDate) + '</span><span class="font-semibold text-slate-700">過期：' + esc(item.expiryDate) + '</span></div></div><div class="flex items-center gap-1"><button type="button" data-inv="dec" data-id="' + esc(item.id) + '" class="size-7 rounded-lg bg-slate-100 text-xs font-bold">−</button><span class="w-6 text-center text-xs font-bold">' + item.qty + '</span><button type="button" data-inv="inc" data-id="' + esc(item.id) + '" class="size-7 rounded-lg bg-slate-100 text-xs font-bold">+</button><button type="button" data-inv="del" data-id="' + esc(item.id) + '" class="ml-1 size-7 rounded-lg bg-rose-50 text-xs text-rose-600">刪</button></div></article>';
+      }).join("");
+    }
+    function renderDb() {
+      const search = ($("db-search").value || "").trim().toLowerCase();
+      const rows = state.foodDb.filter((food) => food.name.toLowerCase().includes(search) || String(food.barcode || "").includes(search));
+      $("db-count-text").textContent = "共 " + state.foodDb.length + " 種食品，顯示 " + rows.length + " 種";
+      $("db-list").innerHTML = rows.map((food) => '<div class="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3"><div><div class="text-xs font-bold">' + esc(food.name) + '</div><div class="font-mono text-[11px] text-slate-500">' + (food.barcode ? "條碼：" + esc(food.barcode) : "無條碼") + '</div></div><span class="rounded-lg bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700">' + food.days + " 日</span></div>").join("") || '<p class="py-8 text-center text-xs text-slate-400">沒有符合的食品</p>';
+    }
+    function renderTrainSelect() {
+      $("train-food-select").innerHTML = state.foodDb.map((food) => '<option value="' + esc(food.name) + '">' + esc(food.name) + "（" + food.days + " 日）</option>").join("");
+    }
+    function renderAll() { renderInventory(); renderDb(); renderTrainSelect(); fillMapSelect(); }
 
-      listEl.innerHTML = filtered.map(item => {
-        let tagCls = 'bg-emerald-100 text-emerald-700';
-        let tagText = `剩餘 ${item.diff} 日`;
-        if (item.diff < 0) {
-          tagCls = 'bg-rose-100 text-rose-700';
-          tagText = `已過期 ${Math.abs(item.diff)} 日`;
-        } else if (item.diff === 0) {
-          tagCls = 'bg-amber-100 text-amber-800';
-          tagText = '今日過期';
-        } else if (item.diff <= 3) {
-          tagCls = 'bg-amber-100 text-amber-700';
-        }
-
-        return `
-          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-sky-100 flex items-center justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 mb-1">
-                <h3 class="text-sm font-bold text-slate-900 truncate">${item.name}</h3>
-                <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${tagCls}">${tagText}</span>
-              </div>
-              <div class="text-[11px] text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5">
-                <span>輸入：${item.inputDate}</span>
-                <span class="font-semibold text-slate-700">過期：${item.expiryDate}</span>
-              </div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-action="dec" data-id="${item.id}" class="inv-action-btn w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 text-xs">-</button>
-              <span class="w-6 text-center text-xs font-bold text-slate-900">${item.qty}</span>
-              <button type="button" data-action="inc" data-id="${item.id}" class="inv-action-btn w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 text-xs">+</button>
-              <button type="button" data-action="del" data-id="${item.id}" class="inv-action-btn w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs ml-1" title="刪除">🗑️</button>
-            </div>
-          </div>`;
-      }).join('');
+    function showTab(tab) {
+      state.tab = tab;
+      if (tab !== "barcode" && state.bcOn) stopBarcodeCamera();
+      if (tab !== "ai" && state.aiStream) stopAi();
+      document.querySelectorAll(".input-tab-btn").forEach((btn) => {
+        const on = btn.dataset.inputTab === tab;
+        btn.className = "input-tab-btn rounded-xl py-2.5 text-xs font-semibold " + (on ? "bg-sky-500 text-white shadow-sm" : "text-slate-600");
+      });
+      $("panel-barcode").classList.toggle("hidden", tab !== "barcode");
+      $("panel-ai").classList.toggle("hidden", tab !== "ai");
+      $("panel-manual").classList.toggle("hidden", tab !== "manual");
+    }
+    function showMode(mode) {
+      state.mode = mode;
+      const input = mode === "input";
+      $("view-input").classList.toggle("hidden", !input);
+      $("view-browse").classList.toggle("hidden", input);
+      $("nav-input").className = "rounded-2xl py-2 text-xs font-bold " + (input ? "bg-sky-50 text-sky-600" : "text-slate-500");
+      $("nav-browse").className = "relative rounded-2xl py-2 text-xs font-bold " + (!input ? "bg-sky-50 text-sky-600" : "text-slate-500");
+      if (!input) {
+        if (state.bcOn) stopBarcodeCamera();
+        if (state.aiStream) stopAi();
+        renderInventory();
+      }
     }
 
-    function renderFoodDbList() {
-      const search = (document.getElementById('db-search').value || '').trim().toLowerCase();
-      const filtered = state.foodDb.filter(f =>
-        f.name.toLowerCase().includes(search) || String(f.barcode || '').includes(search)
-      );
-      document.getElementById('db-count-text').textContent = `共 ${state.foodDb.length} 種食品（顯示 ${filtered.length} 種）`;
-      document.getElementById('db-list').innerHTML = filtered.map(f => `
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-          <div>
-            <div class="text-xs font-bold text-slate-900">${f.name}</div>
-            <div class="text-[11px] text-slate-500 font-mono">${f.barcode ? '條碼：' + f.barcode : '無條碼'}</div>
-          </div>
-          <span class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-700 text-xs font-bold">${f.days} 日</span>
-        </div>
-      `).join('');
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-ai-src="' + src + '"]');
+        if (existing && existing.dataset.loaded === "1") { resolve(); return; }
+        const script = existing || document.createElement("script");
+        script.src = src;
+        script.dataset.aiSrc = src;
+        script.onload = () => { script.dataset.loaded = "1"; resolve(); };
+        script.onerror = () => reject(new Error("AI 元件下載失敗"));
+        if (!existing) document.head.appendChild(script);
+      });
     }
-
-    function populateTrainSelect() {
-      const sel = document.getElementById('train-food-select');
-      sel.innerHTML = state.foodDb.map(f => `<option value="${f.name}">${f.name} (${f.days}日)</option>`).join('');
+    async function ensureTf() {
+      if (window.tf) return;
+      await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js");
     }
-
-    // =========================================================================
-    // 8. EVENT BINDINGS & INITIALIZATION
-    // =========================================================================
-    document.addEventListener('DOMContentLoaded', () => {
-      // Init dates
-      const today = formatDate(new Date());
-      const manualInputDate = document.getElementById('manual-input-date');
-      const manualDays = document.getElementById('manual-days');
-      const manualExpiry = document.getElementById('manual-expiry-date');
-      manualInputDate.value = today;
-      manualExpiry.value = addDays(today, 3);
-
-      const syncManualExpiry = () => {
-        manualExpiry.value = addDays(manualInputDate.value, manualDays.value);
+    async function ensureKnn() {
+      await ensureTf();
+      await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js");
+      await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4/dist/knn-classifier.min.js");
+      if (!state.mobilenet) state.mobilenet = await window.mobilenet.load();
+      if (!state.knn) state.knn = window.knnClassifier.create();
+    }
+    async function predict(source) {
+      if (state.aiEngine === "tm" && state.tmModel) {
+        const preds = await state.tmModel.predict(source);
+        preds.sort((a, b) => b.probability - a.probability);
+        if (!preds[0]) return null;
+        return { label: preds[0].className, confidence: Math.round(preds[0].probability * 100) };
+      }
+      if (state.aiEngine === "knn" && state.knn && state.knn.getNumClasses() > 0) {
+        const activation = state.mobilenet.infer(source, true);
+        const result = await state.knn.predictClass(activation);
+        activation.dispose();
+        return { label: result.label, confidence: Math.round((result.confidences[result.label] || 0) * 100) };
+      }
+      return null;
+    }
+    function stopAi() {
+      clearTimeout(state.aiTimer);
+      if (state.aiStream) state.aiStream.getTracks().forEach((t) => t.stop());
+      state.aiStream = null;
+      $("ai-video").srcObject = null;
+      $("ai-video").classList.add("hidden");
+      $("ai-placeholder").classList.remove("hidden");
+      $("ai-overlay").classList.add("hidden");
+      $("ai-overlay").classList.remove("flex");
+      const btn = $("btn-toggle-ai-cam");
+      btn.textContent = "開啟 AI 鏡頭";
+      btn.className = "rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-white";
+    }
+    function showAiResult(prediction) {
+      const known = state.foodDb.find((food) => food.name === prediction.label);
+      state.aiFood = { name: known ? known.name : prediction.label, days: known ? known.days : 5 };
+      state.aiQty = 1;
+      const today = todayString();
+      $("ai-food-name").textContent = state.aiFood.name;
+      $("ai-shelf-days").textContent = state.aiFood.days + " 日";
+      $("ai-input-date").textContent = today;
+      $("ai-expiry-date").value = addDays(today, state.aiFood.days);
+      $("ai-qty-val").textContent = "1";
+      $("ai-result-card").classList.remove("hidden");
+    }
+    function aiLoop() {
+      const tick = async () => {
+        const video = $("ai-video");
+        if (!state.aiStream || video.readyState < 2) { state.aiTimer = setTimeout(tick, 300); return; }
+        try {
+          const prediction = await predict(video);
+          if (prediction) {
+            state.aiLabel = prediction.label;
+            state.aiConf = prediction.confidence;
+            $("ai-live-label").textContent = prediction.label;
+            $("ai-live-conf").textContent = prediction.confidence + "%";
+          }
+        } catch (e) {}
+        if (state.aiStream) state.aiTimer = setTimeout(tick, 320);
       };
-      manualInputDate.addEventListener('change', syncManualExpiry);
-      manualDays.addEventListener('input', syncManualExpiry);
+      tick();
+    }
 
-      // Mode switching (Input / Browse)
-      const switchMode = (mode) => {
-        state.currentMode = mode;
-        const isInput = mode === 'input';
-        document.getElementById('view-input').classList.toggle('hidden', !isInput);
-        document.getElementById('view-browse').classList.toggle('hidden', isInput);
+    document.addEventListener("DOMContentLoaded", () => {
+      loadLocal();
+      $("gas-template").value = GAS_CODE;
+      $("dev-gas-url").value = state.gasUrl;
+      $("dev-tm-url").value = state.tmUrl;
+      const today = todayString();
+      $("manual-input-date").value = today;
+      $("manual-expiry-date").value = addDays(today, 3);
+      const syncExpiry = () => { $("manual-expiry-date").value = addDays($("manual-input-date").value, $("manual-days").value); };
+      $("manual-input-date").addEventListener("change", syncExpiry);
+      $("manual-days").addEventListener("input", syncExpiry);
+      renderAll();
+      if (state.gasUrl) pullSheet(true); else setSync("local", "本機模式");
 
-        const navIn = document.getElementById('nav-input');
-        const navBr = document.getElementById('nav-browse');
-        navIn.className = isInput
-          ? 'py-2 rounded-2xl bg-sky-50 text-sky-600 font-bold text-xs flex flex-col items-center gap-0.5 transition'
-          : 'py-2 rounded-2xl text-slate-500 hover:bg-slate-50 font-bold text-xs flex flex-col items-center gap-0.5 transition';
-        navBr.className = !isInput
-          ? 'relative py-2 rounded-2xl bg-sky-50 text-sky-600 font-bold text-xs flex flex-col items-center gap-0.5 transition'
-          : 'relative py-2 rounded-2xl text-slate-500 hover:bg-slate-50 font-bold text-xs flex flex-col items-center gap-0.5 transition';
-
-        if (!isInput) {
-          stopBarcodeCamera();
-          stopAiCamera();
-          renderInventory();
+      $("nav-input").addEventListener("click", () => showMode("input"));
+      $("nav-browse").addEventListener("click", () => showMode("browse"));
+      document.querySelectorAll(".input-tab-btn").forEach((btn) => btn.addEventListener("click", () => showTab(btn.dataset.inputTab)));
+      $("btn-toggle-barcode-cam").addEventListener("click", () => state.bcOn ? stopBarcodeCamera() : startBarcodeCamera(state.bcDeviceId));
+      $("bc-camera-select").addEventListener("change", (e) => { if (state.bcOn) startBarcodeCamera(e.target.value); });
+      $("bc-zoom-slider").addEventListener("input", async (e) => {
+        const zoom = parseFloat(e.target.value) || 1;
+        state.bcZoom = zoom;
+        $("bc-zoom-label").textContent = zoom.toFixed(1) + "x";
+        const video = $("barcode-video");
+        if (state.bcHwZoom && state.bcStream) {
+          try { await state.bcStream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom }] }); video.style.transform = "scale(1)"; return; } catch (err) { state.bcHwZoom = false; }
         }
-      };
-      document.getElementById('nav-input').addEventListener('click', () => switchMode('input'));
-      document.getElementById('nav-browse').addEventListener('click', () => switchMode('browse'));
-
-      // Input Sub-tabs
-      document.querySelectorAll('.input-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const tab = btn.dataset.inputTab;
-          state.currentInputTab = tab;
-          if (tab !== 'barcode') stopBarcodeCamera();
-          if (tab !== 'ai') stopAiCamera();
-
-          document.querySelectorAll('.input-tab-btn').forEach(b => {
-            const active = b.dataset.inputTab === tab;
-            b.className = active
-              ? 'input-tab-btn py-2.5 px-1 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition bg-sky-500 text-white shadow-sm'
-              : 'input-tab-btn py-2.5 px-1 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition text-slate-600 hover:bg-sky-50';
-          });
-          document.getElementById('panel-barcode').classList.toggle('hidden', tab !== 'barcode');
-          document.getElementById('panel-ai').classList.toggle('hidden', tab !== 'ai');
-          document.getElementById('panel-manual').classList.toggle('hidden', tab !== 'manual');
-        });
+        video.style.transform = "scale(" + zoom + ")";
       });
-
-      // Barcode controls
-      document.getElementById('btn-toggle-barcode-cam').addEventListener('click', () => toggleBarcodeCamera());
-      document.getElementById('bc-camera-select').addEventListener('change', (e) => {
-        if (e.target.value) toggleBarcodeCamera(e.target.value);
-      });
-      document.getElementById('bc-zoom-slider').addEventListener('input', async (e) => {
-        const z = parseFloat(e.target.value) || 1;
-        state.bcZoom = z;
-        document.getElementById('bc-zoom-label').textContent = `${z.toFixed(1)}x`;
-        const video = document.getElementById('barcode-video');
-        if (state.bcHwZoomSupported && state.bcStream) {
-          try {
-            const track = state.bcStream.getVideoTracks()[0];
-            await track.applyConstraints({ advanced: [{ zoom: z }] });
-            video.style.transform = 'scale(1)';
-            return;
-          } catch (err) {}
-        }
-        video.style.transform = `scale(${z})`;
-      });
-      document.getElementById('btn-bc-torch').addEventListener('click', async () => {
+      $("btn-bc-torch").addEventListener("click", async () => {
         if (!state.bcStream) return;
         try {
-          const track = state.bcStream.getVideoTracks()[0];
-          state.bcTorchOn = !state.bcTorchOn;
-          await track.applyConstraints({ advanced: [{ torch: state.bcTorchOn }] });
-        } catch (err) {
-          showToast('此鏡頭不支援切換補光燈', 'warning');
-        }
+          state.bcTorch = !state.bcTorch;
+          await state.bcStream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: state.bcTorch }] });
+          $("btn-bc-torch").textContent = state.bcTorch ? "補光開" : "🔦 補光燈";
+        } catch (e) { showToast("此鏡頭不支援補光燈", "warning"); }
       });
-      document.getElementById('input-barcode-photo').addEventListener('change', (e) => {
+      $("input-barcode-photo").addEventListener("change", (e) => {
         const file = e.target.files && e.target.files[0];
-        if (file) handlePhotoBarcodeScan(file);
-        e.target.value = '';
+        e.target.value = "";
+        if (file) decodeFile(file);
       });
-      document.getElementById('bc-map-existing-select').addEventListener('change', (e) => {
-        const idx = e.target.value;
-        if (idx === '') return;
-        const f = state.foodDb[Number(idx)];
-        if (f) {
-          document.getElementById('bc-new-name').value = f.name;
-          document.getElementById('bc-new-days').value = f.days;
-        }
-      });
-      document.getElementById('btn-barcode-lookup').addEventListener('click', () => {
-        lookupBarcode(document.getElementById('input-barcode-manual').value);
-      });
-      document.querySelectorAll('.btn-test-barcode').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const code = btn.dataset.testBarcode;
-          document.getElementById('input-barcode-manual').value = code;
-          lookupBarcode(code);
-        });
-      });
-      document.getElementById('bc-qty-minus').addEventListener('click', () => {
-        state.bcQty = Math.max(1, state.bcQty - 1);
-        document.getElementById('bc-qty-val').textContent = state.bcQty;
-      });
-      document.getElementById('bc-qty-plus').addEventListener('click', () => {
-        state.bcQty++;
-        document.getElementById('bc-qty-val').textContent = state.bcQty;
-      });
-      document.getElementById('btn-bc-submit').addEventListener('click', async () => {
-        if (!state.bcSelectedFood) return;
-        await addFoodToFridge({
-          name: state.bcSelectedFood.name,
-          inputDate: document.getElementById('bc-input-date').textContent,
-          qty: state.bcQty,
-          expiryDate: document.getElementById('bc-expiry-date').value
-        });
-        document.getElementById('barcode-result-card').classList.add('hidden');
-      });
-      document.getElementById('btn-bc-register').addEventListener('click', () => {
-        const code = cleanBarcodeStr(document.getElementById('bc-unknown-code').textContent);
-        const name = document.getElementById('bc-new-name').value.trim();
-        const days = parseInt(document.getElementById('bc-new-days').value, 10) || 7;
-        if (!name) {
-          showToast('請揀選或輸入食物名稱', 'warning');
-          return;
-        }
-        const existing = state.foodDb.find(f => f.name === name);
-        if (existing) {
-          existing.barcode = code;
-          existing.days = days;
-        } else {
-          state.foodDb.unshift({ name, days, barcode: code });
-        }
-        saveLocal();
-        renderFoodDbList();
-        populateTrainSelect();
-        populateBarcodeMapSelect();
+      $("btn-sample-barcode").addEventListener("click", () => decodeImage($("sample-barcode")).then((code) => {
+        if (!code) { showToast("範例條碼解碼失敗", "error"); return; }
+        playBeep();
         lookupBarcode(code);
+      }).catch((err) => showToast(err.message, "error")));
+      $("btn-barcode-lookup").addEventListener("click", () => lookupBarcode($("input-barcode-manual").value));
+      $("input-barcode-manual").addEventListener("keydown", (e) => { if (e.key === "Enter") lookupBarcode(e.target.value); });
+      document.querySelectorAll(".btn-test-barcode").forEach((btn) => btn.addEventListener("click", () => lookupBarcode(btn.dataset.testBarcode)));
+      $("bc-qty-minus").addEventListener("click", () => { state.bcQty = Math.max(1, state.bcQty - 1); $("bc-qty-val").textContent = state.bcQty; });
+      $("bc-qty-plus").addEventListener("click", () => { state.bcQty += 1; $("bc-qty-val").textContent = state.bcQty; });
+      $("btn-bc-submit").addEventListener("click", async () => {
+        if (!state.bcFood) return;
+        const ok = await addFood({ name: state.bcFood.name, inputDate: $("bc-input-date").textContent, qty: state.bcQty, expiryDate: $("bc-expiry-date").value });
+        if (ok) $("barcode-result-card").classList.add("hidden");
+      });
+      $("bc-map-existing-select").addEventListener("change", (e) => {
+        const food = state.foodDb[Number(e.target.value)];
+        if (!food) return;
+        $("bc-new-name").value = food.name;
+        $("bc-new-days").value = food.days;
+      });
+      $("btn-bc-register").addEventListener("click", () => {
+        const code = cleanBarcodeStr($("bc-unknown-code").textContent);
+        const name = $("bc-new-name").value.trim();
+        const days = parseInt($("bc-new-days").value, 10) || 7;
+        if (!name) { showToast("請揀選或輸入食物名稱", "warning"); return; }
+        const existing = state.foodDb.find((food) => food.name === name);
+        if (existing) { existing.barcode = code; existing.days = days; }
+        else state.foodDb.unshift({ name, days, barcode: code });
+        saveLocal();
+        renderAll();
+        showToast("已將條碼綁定到「" + name + "」", "success");
+        state.bcFood = { name, days, barcode: code };
+        state.bcQty = 1;
+        const t = todayString();
+        $("bc-food-name").textContent = name;
+        $("bc-code-display").textContent = "條碼：" + code;
+        $("bc-shelf-days").textContent = days + " 日";
+        $("bc-input-date").textContent = t;
+        $("bc-expiry-date").value = addDays(t, days);
+        $("bc-qty-val").textContent = "1";
+        $("barcode-notfound-card").classList.add("hidden");
+        $("barcode-result-card").classList.remove("hidden");
       });
 
-      // AI controls (Live camera + Photo upload recognition)
-      document.getElementById('btn-toggle-ai-cam').addEventListener('click', () => {
-        document.getElementById('ai-uploaded-preview').classList.add('hidden');
-        toggleAiCamera();
+      $("btn-toggle-ai-cam").addEventListener("click", async () => {
+        if (state.aiStream) { stopAi(); return; }
+        if (!state.aiEngine) { showToast("請先在「設定」載入 Teachable Machine，或訓練內置模型", "warning"); return; }
+        $("ai-uploaded-preview").classList.add("hidden");
+        try {
+          state.aiStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+          const video = $("ai-video");
+          video.srcObject = state.aiStream;
+          video.playsInline = true;
+          await video.play();
+          video.classList.remove("hidden");
+          $("ai-placeholder").classList.add("hidden");
+          $("ai-overlay").classList.remove("hidden");
+          $("ai-overlay").classList.add("flex");
+          const btn = $("btn-toggle-ai-cam");
+          btn.textContent = "關閉鏡頭";
+          btn.className = "rounded-xl bg-rose-500 px-3.5 py-2 text-xs font-bold text-white";
+          $("btn-ai-capture").disabled = false;
+          $("btn-ai-capture").className = "h-11 rounded-xl bg-sky-600 text-xs font-bold text-white";
+          aiLoop();
+        } catch (err) { stopAi(); showToast(cameraError(err), "error"); }
       });
-      document.getElementById('input-ai-photo').addEventListener('change', async (e) => {
+      $("btn-ai-capture").addEventListener("click", () => {
+        if (!state.aiLabel) { showToast("尚未辨認到食物", "warning"); return; }
+        showAiResult({ label: state.aiLabel, confidence: state.aiConf });
+        stopAi();
+      });
+      $("input-ai-photo").addEventListener("change", async (e) => {
         const file = e.target.files && e.target.files[0];
-        e.target.value = '';
+        e.target.value = "";
         if (!file) return;
-        if (!state.aiEngine) {
-          showToast('請先於「⚙️ 開發者」載入 Teachable Machine 或訓練內置模型', 'warning');
-          return;
-        }
-        stopAiCamera();
-        const imgEl = document.getElementById('ai-uploaded-preview');
+        if (!state.aiEngine) { showToast("請先在「設定」載入或訓練模型", "warning"); return; }
+        stopAi();
         const url = URL.createObjectURL(file);
-        imgEl.onload = async () => {
-          document.getElementById('ai-placeholder').classList.add('hidden');
-          imgEl.classList.remove('hidden');
-          document.getElementById('ai-overlay').classList.remove('hidden');
+        const img = $("ai-uploaded-preview");
+        img.onload = async () => {
+          img.classList.remove("hidden");
+          $("ai-placeholder").classList.add("hidden");
+          $("ai-overlay").classList.remove("hidden");
+          $("ai-overlay").classList.add("flex");
           try {
-            let bestLabel = '';
-            let bestConf = 0;
-            if (state.aiEngine === 'tm' && state.tmModel) {
-              const preds = await state.tmModel.predict(imgEl);
-              preds.sort((a, b) => b.probability - a.probability);
-              if (preds[0]) {
-                bestLabel = preds[0].className;
-                bestConf = Math.round(preds[0].probability * 100);
-              }
-            } else if (state.aiEngine === 'knn' && state.knnClassifier && state.knnClassifier.getNumClasses() > 0) {
-              const activation = state.mobilenetModel.infer(imgEl, true);
-              const result = await state.knnClassifier.predictClass(activation);
-              activation.dispose();
-              bestLabel = result.label;
-              bestConf = Math.round((result.confidences[result.label] || 0) * 100);
-            }
-            if (bestLabel) {
-              state.aiLatestLabel = bestLabel;
-              document.getElementById('ai-live-label').textContent = bestLabel;
-              document.getElementById('ai-live-conf').textContent = `${bestConf}%`;
-              const captureBtn = document.getElementById('btn-ai-capture');
-              captureBtn.disabled = false;
-              captureBtn.className = 'py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition active:scale-[0.98]';
-              showToast(`AI 相片辨認：${bestLabel} (${bestConf}%)`, 'success');
-            }
-          } catch (err) {
-            showToast('相片辨認失敗', 'error');
-          }
+            const prediction = await predict(img);
+            if (!prediction) { showToast("模型沒有返回結果", "warning"); return; }
+            state.aiLabel = prediction.label;
+            state.aiConf = prediction.confidence;
+            $("ai-live-label").textContent = prediction.label;
+            $("ai-live-conf").textContent = prediction.confidence + "%";
+            $("btn-ai-capture").disabled = false;
+            $("btn-ai-capture").className = "h-11 rounded-xl bg-sky-600 text-xs font-bold text-white";
+            showToast("AI 相片辨認：" + prediction.label + "（" + prediction.confidence + "%）", "success");
+          } catch (err) { showToast("相片辨認失敗", "error"); }
           URL.revokeObjectURL(url);
         };
-        imgEl.src = url;
+        img.src = url;
       });
-      document.querySelectorAll('.btn-test-barcode').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const code = btn.dataset.testBarcode;
-          document.getElementById('input-barcode-manual').value = code;
-          lookupBarcode(code);
-        });
-      });
-      document.getElementById('bc-qty-minus').addEventListener('click', () => {
-        state.bcQty = Math.max(1, state.bcQty - 1);
-        document.getElementById('bc-qty-val').textContent = state.bcQty;
-      });
-      document.getElementById('bc-qty-plus').addEventListener('click', () => {
-        state.bcQty++;
-        document.getElementById('bc-qty-val').textContent = state.bcQty;
-      });
-      document.getElementById('btn-bc-submit').addEventListener('click', async () => {
-        if (!state.bcSelectedFood) return;
-        await addFoodToFridge({
-          name: state.bcSelectedFood.name,
-          inputDate: document.getElementById('bc-input-date').textContent,
-          qty: state.bcQty,
-          expiryDate: document.getElementById('bc-expiry-date').value
-        });
-        document.getElementById('barcode-result-card').classList.add('hidden');
-      });
-      document.getElementById('btn-bc-register').addEventListener('click', () => {
-        const code = document.getElementById('bc-unknown-code').textContent.trim();
-        const name = document.getElementById('bc-new-name').value.trim();
-        const days = parseInt(document.getElementById('bc-new-days').value, 10) || 7;
-        if (!name) {
-          showToast('請輸入新食物名稱', 'warning');
-          return;
-        }
-        state.foodDb.unshift({ name, days, barcode: code });
-        saveLocal();
-        renderFoodDbList();
-        populateTrainSelect();
-        lookupBarcode(code);
+      $("ai-qty-minus").addEventListener("click", () => { state.aiQty = Math.max(1, state.aiQty - 1); $("ai-qty-val").textContent = state.aiQty; });
+      $("ai-qty-plus").addEventListener("click", () => { state.aiQty += 1; $("ai-qty-val").textContent = state.aiQty; });
+      $("btn-ai-submit").addEventListener("click", async () => {
+        if (!state.aiFood) return;
+        const ok = await addFood({ name: state.aiFood.name, inputDate: $("ai-input-date").textContent, qty: state.aiQty, expiryDate: $("ai-expiry-date").value });
+        if (ok) $("ai-result-card").classList.add("hidden");
       });
 
-      // AI controls
-      document.getElementById('btn-toggle-ai-cam').addEventListener('click', toggleAiCamera);
-      document.getElementById('btn-ai-capture').addEventListener('click', () => {
-        if (!state.aiLatestLabel) {
-          showToast('尚未辨認到食物', 'warning');
-          return;
-        }
-        const matched = state.foodDb.find(f => f.name === state.aiLatestLabel) || { name: state.aiLatestLabel, days: 5 };
-        state.aiSelectedFood = matched;
-        state.aiQty = 1;
-        const t = formatDate(new Date());
-        document.getElementById('ai-food-name').textContent = matched.name;
-        document.getElementById('ai-shelf-days').textContent = `${matched.days} 日`;
-        document.getElementById('ai-input-date').textContent = t;
-        document.getElementById('ai-expiry-date').value = addDays(t, matched.days);
-        document.getElementById('ai-qty-val').textContent = '1';
-        document.getElementById('ai-result-card').classList.remove('hidden');
-        stopAiCamera();
-      });
-      document.getElementById('ai-qty-minus').addEventListener('click', () => {
-        state.aiQty = Math.max(1, state.aiQty - 1);
-        document.getElementById('ai-qty-val').textContent = state.aiQty;
-      });
-      document.getElementById('ai-qty-plus').addEventListener('click', () => {
-        state.aiQty++;
-        document.getElementById('ai-qty-val').textContent = state.aiQty;
-      });
-      document.getElementById('btn-ai-submit').addEventListener('click', async () => {
-        if (!state.aiSelectedFood) return;
-        await addFoodToFridge({
-          name: state.aiSelectedFood.name,
-          inputDate: document.getElementById('ai-input-date').textContent,
-          qty: state.aiQty,
-          expiryDate: document.getElementById('ai-expiry-date').value
-        });
-        document.getElementById('ai-result-card').classList.add('hidden');
-      });
-
-      // Manual Input autocomplete & submit
-      const manualName = document.getElementById('manual-name');
-      const suggBox = document.getElementById('manual-suggestions');
-      manualName.addEventListener('input', () => {
+      const manualName = $("manual-name");
+      const sugg = $("manual-suggestions");
+      manualName.addEventListener("input", () => {
         const q = manualName.value.trim().toLowerCase();
-        if (!q) {
-          suggBox.classList.add('hidden');
-          return;
-        }
-        const matches = state.foodDb.filter(f => f.name.toLowerCase().includes(q)).slice(0, 6);
-        if (matches.length === 0) {
-          suggBox.classList.add('hidden');
-          return;
-        }
-        suggBox.innerHTML = matches.map(f => `
-          <button type="button" data-name="${f.name}" data-days="${f.days}" class="sugg-item w-full text-left px-3.5 py-2.5 hover:bg-sky-50 flex items-center justify-between text-xs">
-            <span class="font-semibold text-slate-800">${f.name}</span>
-            <span class="text-sky-600 font-bold">${f.days} 日</span>
-          </button>
-        `).join('');
-        suggBox.classList.remove('hidden');
+        const matches = q ? state.foodDb.filter((food) => food.name.toLowerCase().includes(q)).slice(0, 6) : [];
+        if (!matches.length) { sugg.classList.add("hidden"); return; }
+        sugg.innerHTML = matches.map((food) => '<button type="button" data-name="' + esc(food.name) + '" data-days="' + food.days + '" class="sugg-item flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs hover:bg-sky-50"><span class="font-semibold">' + esc(food.name) + '</span><span class="font-bold text-sky-600">' + food.days + " 日</span></button>").join("");
+        sugg.classList.remove("hidden");
       });
-      suggBox.addEventListener('click', (e) => {
-        const item = e.target.closest('.sugg-item');
+      sugg.addEventListener("click", (e) => {
+        const item = e.target.closest(".sugg-item");
         if (!item) return;
         manualName.value = item.dataset.name;
-        manualDays.value = item.dataset.days;
-        syncManualExpiry();
-        suggBox.classList.add('hidden');
+        $("manual-days").value = item.dataset.days;
+        syncExpiry();
+        sugg.classList.add("hidden");
       });
-      document.addEventListener('click', (e) => {
-        if (!e.target.closest('#manual-name') && !e.target.closest('#manual-suggestions')) {
-          suggBox.classList.add('hidden');
-        }
-      });
-
-      document.getElementById('manual-qty-minus').addEventListener('click', () => {
-        state.manualQty = Math.max(1, state.manualQty - 1);
-        document.getElementById('manual-qty-val').textContent = state.manualQty;
-      });
-      document.getElementById('manual-qty-plus').addEventListener('click', () => {
-        state.manualQty++;
-        document.getElementById('manual-qty-val').textContent = state.manualQty;
-      });
-      document.getElementById('btn-manual-submit').addEventListener('click', async () => {
-        await addFoodToFridge({
-          name: manualName.value,
-          inputDate: manualInputDate.value,
-          qty: state.manualQty,
-          expiryDate: manualExpiry.value
-        });
-        manualName.value = '';
+      $("manual-qty-minus").addEventListener("click", () => { state.manualQty = Math.max(1, state.manualQty - 1); $("manual-qty-val").textContent = state.manualQty; });
+      $("manual-qty-plus").addEventListener("click", () => { state.manualQty += 1; $("manual-qty-val").textContent = state.manualQty; });
+      $("btn-manual-submit").addEventListener("click", async () => {
+        const ok = await addFood({ name: manualName.value, inputDate: $("manual-input-date").value, qty: state.manualQty, expiryDate: $("manual-expiry-date").value });
+        if (!ok) return;
+        manualName.value = "";
         state.manualQty = 1;
-        document.getElementById('manual-qty-val').textContent = '1';
+        $("manual-qty-val").textContent = "1";
       });
 
-      // Browse Mode: Search, Filter, Refresh, Inventory Actions
-      document.getElementById('browse-search').addEventListener('input', renderInventory);
-      document.getElementById('btn-refresh-gs').addEventListener('click', () => fetchFromGoogleSheet(false));
-      document.getElementById('btn-sync-status').addEventListener('click', () => fetchFromGoogleSheet(false));
-
-      document.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.currentFilter = btn.dataset.filter;
-          document.querySelectorAll('.filter-btn').forEach(b => {
-            const active = b.dataset.filter === state.currentFilter;
-            b.className = active
-              ? 'filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500 text-white shrink-0'
-              : 'filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 shrink-0';
-          });
-          renderInventory();
+      $("browse-search").addEventListener("input", renderInventory);
+      $("btn-refresh-gs").addEventListener("click", () => pullSheet(false));
+      $("btn-sync-status").addEventListener("click", () => pullSheet(false));
+      document.querySelectorAll(".filter-btn").forEach((btn) => btn.addEventListener("click", () => {
+        state.filter = btn.dataset.filter;
+        document.querySelectorAll(".filter-btn").forEach((b) => {
+          const on = b.dataset.filter === state.filter;
+          b.className = "filter-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold " + (on ? "bg-sky-500 text-white" : "border border-slate-200 bg-white text-slate-600");
         });
-      });
-
-      document.getElementById('inventory-list').addEventListener('click', async (e) => {
-        const btn = e.target.closest('.inv-action-btn');
+        renderInventory();
+      }));
+      $("inventory-list").addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-inv]");
         if (!btn) return;
-        const id = btn.dataset.id;
-        const action = btn.dataset.action;
-        const idx = state.inventory.findIndex(i => i.id === id);
-        if (idx === -1) return;
-        const item = state.inventory[idx];
-
-        if (action === 'inc') {
-          item.qty++;
-          saveLocal();
-          renderInventory();
-          await postToGoogleSheet({ action: 'updateQty', name: item.name, expiryDate: item.expiryDate, qty: item.qty });
-        } else if (action === 'dec') {
-          if (item.qty > 1) {
-            item.qty--;
-            saveLocal();
-            renderInventory();
-            await postToGoogleSheet({ action: 'updateQty', name: item.name, expiryDate: item.expiryDate, qty: item.qty });
-          } else {
-            state.inventory.splice(idx, 1);
-            saveLocal();
-            renderInventory();
-            await postToGoogleSheet({ action: 'delete', name: item.name, expiryDate: item.expiryDate });
-          }
-        } else if (action === 'del') {
-          state.inventory.splice(idx, 1);
-          saveLocal();
-          renderInventory();
-          const ok = await postToGoogleSheet({ action: 'delete', name: item.name, expiryDate: item.expiryDate });
-          if (ok) showToast(`已刪除「${item.name}」`, 'success');
-        }
-      });
-
-      // Food DB Modal
-      document.getElementById('btn-open-db').addEventListener('click', () => {
-        renderFoodDbList();
-        document.getElementById('modal-db').classList.remove('hidden');
-      });
-      document.getElementById('btn-close-db').addEventListener('click', () => {
-        document.getElementById('modal-db').classList.add('hidden');
-      });
-      document.getElementById('db-search').addEventListener('input', renderFoodDbList);
-
-      // Developer Modal
-      document.getElementById('btn-open-dev').addEventListener('click', () => {
-        document.getElementById('dev-gas-url').value = state.gasUrl;
-        document.getElementById('dev-tm-url').value = state.tmUrl;
-        populateTrainSelect();
-        document.getElementById('modal-dev').classList.remove('hidden');
-      });
-      document.getElementById('btn-close-dev').addEventListener('click', () => {
-        if (state.trainStream) toggleTrainCamera();
-        document.getElementById('modal-dev').classList.add('hidden');
-      });
-
-      document.querySelectorAll('.dev-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const tab = btn.dataset.devTab;
-          document.querySelectorAll('.dev-tab-btn').forEach(b => {
-            b.className = b.dataset.devTab === tab
-              ? 'dev-tab-btn py-2 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-sm'
-              : 'dev-tab-btn py-2 rounded-xl text-xs font-bold text-slate-600';
-          });
-          document.getElementById('dev-panel-gs').classList.toggle('hidden', tab !== 'gs');
-          document.getElementById('dev-panel-tm').classList.toggle('hidden', tab !== 'tm');
-          document.getElementById('dev-panel-knn').classList.toggle('hidden', tab !== 'knn');
-        });
-      });
-
-      document.getElementById('btn-save-gas').addEventListener('click', () => {
-        state.gasUrl = document.getElementById('dev-gas-url').value.trim();
-        localStorage.setItem('sf_gas_url', state.gasUrl);
-        showToast('已儲存 Google Apps Script 網址', 'success');
-        fetchFromGoogleSheet(false);
-      });
-      document.getElementById('btn-reset-gas').addEventListener('click', () => {
-        state.gasUrl = DEFAULT_GAS_URL;
-        localStorage.setItem('sf_gas_url', DEFAULT_GAS_URL);
-        document.getElementById('dev-gas-url').value = DEFAULT_GAS_URL;
-        showToast('已重設為預設 GAS 網址', 'info');
-      });
-      document.getElementById('btn-test-gas').addEventListener('click', () => fetchFromGoogleSheet(false));
-
-      document.getElementById('btn-copy-gas-code').addEventListener('click', () => {
-        const ta = document.createElement('textarea');
-        ta.value = GAS_CODE_TEMPLATE;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        showToast('已複製完整 Code.gs 程式碼！', 'success');
-      });
-
-      document.getElementById('btn-load-tm').addEventListener('click', () => {
-        loadTeachableMachine(document.getElementById('dev-tm-url').value);
-      });
-
-      document.getElementById('btn-toggle-train-cam').addEventListener('click', toggleTrainCamera);
-      document.getElementById('btn-train-sample').addEventListener('click', () => {
-        const video = document.getElementById('train-video');
-        const label = document.getElementById('train-food-select').value;
-        if (!state.mobilenetModel || !state.knnClassifier || !label) return;
-        const activation = state.mobilenetModel.infer(video, true);
-        state.knnClassifier.addExample(activation, label);
-        activation.dispose();
-        state.knnCounts[label] = (state.knnCounts[label] || 0) + 1;
-        updateKnnSummary();
-        showToast(`已為「${label}」加入 1 張訓練樣本`, 'success');
-      });
-      document.getElementById('btn-use-knn').addEventListener('click', () => {
-        if (!state.knnClassifier || state.knnClassifier.getNumClasses() === 0) {
-          showToast('請先拍攝至少 1 種食物的樣本', 'warning');
+        const item = state.inventory.find((row) => row.id === btn.dataset.id);
+        if (!item) return;
+        if (btn.dataset.inv === "inc") item.qty += 1;
+        else if (btn.dataset.inv === "dec") {
+          if (item.qty > 1) item.qty -= 1;
+          else { state.inventory = state.inventory.filter((row) => row.id !== item.id); if (state.gasUrl && !item.pending) await postSheet({ action: "delete", name: item.name, expiryDate: item.expiryDate }); showToast("已移除「" + item.name + "」", "success"); saveLocal(); renderInventory(); return; }
+        } else if (btn.dataset.inv === "del") {
+          state.inventory = state.inventory.filter((row) => row.id !== item.id);
+          saveLocal(); renderInventory();
+          if (state.gasUrl && !item.pending) await postSheet({ action: "delete", name: item.name, expiryDate: item.expiryDate });
+          showToast("已刪除「" + item.name + "」", "success");
           return;
         }
-        state.aiEngine = 'knn';
-        document.getElementById('ai-engine-badge').textContent = '引擎：內置 MobileNet + KNN 模型';
-        showToast('已套用內置訓練模型，可切回 AI 鏡頭辨認', 'success');
-      });
-      document.getElementById('btn-clear-knn').addEventListener('click', () => {
-        if (state.knnClassifier) state.knnClassifier.clearAllClasses();
-        state.knnCounts = {};
-        updateKnnSummary();
-        showToast('已清空所有訓練樣本', 'info');
+        saveLocal(); renderInventory();
+        if (state.gasUrl && !item.pending) await postSheet({ action: "updateQty", name: item.name, expiryDate: item.expiryDate, qty: item.qty });
       });
 
-      // Initial render & auto sync with Google Sheet
-      renderInventory();
-      renderFoodDbList();
-      populateTrainSelect();
-      populateBarcodeMapSelect();
-      fetchFromGoogleSheet(true);
+      $("btn-open-db").addEventListener("click", () => { renderDb(); $("modal-db").classList.remove("hidden"); $("modal-db").classList.add("flex"); });
+      $("btn-close-db").addEventListener("click", () => { $("modal-db").classList.add("hidden"); $("modal-db").classList.remove("flex"); });
+      $("db-search").addEventListener("input", renderDb);
+      $("btn-open-dev").addEventListener("click", () => { $("dev-gas-url").value = state.gasUrl; $("dev-tm-url").value = state.tmUrl; renderTrainSelect(); $("modal-dev").classList.remove("hidden"); $("modal-dev").classList.add("flex"); });
+      $("btn-close-dev").addEventListener("click", () => {
+        if (state.trainStream) { state.trainStream.getTracks().forEach((t) => t.stop()); state.trainStream = null; }
+        $("modal-dev").classList.add("hidden"); $("modal-dev").classList.remove("flex");
+      });
+      document.querySelectorAll(".dev-tab-btn").forEach((btn) => btn.addEventListener("click", () => {
+        const tab = btn.dataset.devTab;
+        document.querySelectorAll(".dev-tab-btn").forEach((b) => { b.className = "dev-tab-btn rounded-xl py-2 text-xs font-bold " + (b.dataset.devTab === tab ? "bg-white text-slate-900" : "text-slate-600"); });
+        $("dev-panel-gs").classList.toggle("hidden", tab !== "gs");
+        $("dev-panel-tm").classList.toggle("hidden", tab !== "tm");
+        $("dev-panel-knn").classList.toggle("hidden", tab !== "knn");
+      }));
+      $("btn-save-gas").addEventListener("click", () => {
+        const url = $("dev-gas-url").value.trim();
+        if (url && !allowedGas(url)) { showToast("只接受 https://script.google.com/.../exec", "error"); return; }
+        state.gasUrl = url;
+        saveLocal();
+        showToast(url ? "已儲存 Google Apps Script 網址" : "已清除 Google Sheet 網址", "success");
+        if (url) pullSheet(false); else setSync("local", "本機模式");
+      });
+      $("btn-reset-gas").addEventListener("click", () => { state.gasUrl = ""; $("dev-gas-url").value = ""; saveLocal(); setSync("local", "本機模式"); showToast("已停用 Google Sheet", "info"); });
+      $("btn-test-gas").addEventListener("click", () => pullSheet(false));
+      $("btn-copy-gas-code").addEventListener("click", () => navigator.clipboard.writeText(GAS_CODE).then(() => showToast("已複製 Code.gs", "success")).catch(() => showToast("複製失敗，請手動選取程式碼", "error")));
+      $("btn-load-tm").addEventListener("click", async () => {
+        const url = $("dev-tm-url").value.trim().replace(/\/?$/, "/");
+        if (!url.startsWith("https://")) { showToast("請輸入 https 開頭的網址", "warning"); return; }
+        $("tm-status").textContent = "載入模型中...";
+        try {
+          await ensureTf();
+          await loadScript("https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js");
+          state.tmModel = await window.tmImage.load(url + "model.json", url + "metadata.json");
+          state.tmUrl = url;
+          state.aiEngine = "tm";
+          saveLocal();
+          $("ai-engine-badge").textContent = "引擎：Teachable Machine";
+          $("tm-status").textContent = "已載入 Teachable Machine 模型";
+          showToast("Teachable Machine 模型載入成功", "success");
+        } catch (err) { $("tm-status").textContent = err.message; showToast(err.message, "error"); }
+      });
+      $("btn-toggle-train-cam").addEventListener("click", async () => {
+        if (state.trainStream) {
+          state.trainStream.getTracks().forEach((t) => t.stop());
+          state.trainStream = null;
+          $("train-video").classList.add("hidden");
+          $("train-placeholder").classList.remove("hidden");
+          $("btn-toggle-train-cam").textContent = "開啟訓練鏡頭";
+          $("btn-train-sample").disabled = true;
+          return;
+        }
+        try {
+          await ensureKnn();
+          state.trainStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+          const video = $("train-video");
+          video.srcObject = state.trainStream;
+          await video.play();
+          video.classList.remove("hidden");
+          $("train-placeholder").classList.add("hidden");
+          $("btn-toggle-train-cam").textContent = "關閉鏡頭";
+          $("btn-train-sample").disabled = false;
+        } catch (err) { showToast(cameraError(err), "error"); }
+      });
+      $("btn-train-sample").addEventListener("click", () => {
+        const label = $("train-food-select").value;
+        if (!state.mobilenet || !state.knn || !label) return;
+        const activation = state.mobilenet.infer($("train-video"), true);
+        state.knn.addExample(activation, label);
+        activation.dispose();
+        state.knnCounts[label] = (state.knnCounts[label] || 0) + 1;
+        $("knn-samples-summary").innerHTML = Object.entries(state.knnCounts).map(([name, count]) => '<span class="mr-2 mb-1 inline-block rounded-lg bg-sky-100 px-2 py-0.5 font-semibold text-sky-800">' + esc(name) + "：" + count + " 張</span>").join("");
+        showToast("已為「" + label + "」加入 1 張樣本", "success");
+      });
+      $("btn-use-knn").addEventListener("click", () => {
+        if (!state.knn || state.knn.getNumClasses() === 0) { showToast("請先拍攝至少 1 種食物的樣本", "warning"); return; }
+        state.aiEngine = "knn";
+        $("ai-engine-badge").textContent = "引擎：MobileNet + KNN";
+        showToast("已套用內置訓練模型，可返回 AI 鏡頭辨認", "success");
+      });
+      $("btn-clear-knn").addEventListener("click", () => {
+        if (state.knn) state.knn.clearAllClasses();
+        state.knnCounts = {};
+        if (state.aiEngine === "knn") { state.aiEngine = null; $("ai-engine-badge").textContent = "尚未載入模型（請到設定）"; }
+        $("knn-samples-summary").textContent = "尚未收集任何訓練樣本。樣本只存在今次開啟期間。";
+        showToast("已清空所有訓練樣本", "info");
+      });
     });
   </script>
 </body>
