@@ -13,8 +13,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
 
-  <!-- External Libraries (defer ensures buttons work immediately) -->
-  <script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- High-Accuracy 1D Barcode Engines: ZBar WASM Polyfill + Quagga2 Fallback -->
+  <script defer src="https://cdn.jsdelivr.net/npm/barcode-detector@2.2.4/dist/umd/pure.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js"></script>
+
+  <!-- TensorFlow.js & Teachable Machine for AI Food Recognition -->
   <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4/dist/knn-classifier.min.js"></script>
@@ -28,115 +31,83 @@
     /* Custom subtle scrollbar */
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    /* html5-qrcode video styling */
-    #barcode-reader video {
-      border-radius: 0.75rem;
-      object-fit: cover !important;
-      width: 100% !important;
+    /* Laser scanning animation */
+    @keyframes scanLaser {
+      0%, 100% { top: 15%; opacity: 0.6; }
+      50% { top: 82%; opacity: 1; }
     }
-    #barcode-reader__dashboard_section_csr span,
-    #barcode-reader__dashboard_section_swaplink {
-      display: none !important;
+    .laser-line {
+      animation: scanLaser 1.8s ease-in-out infinite;
     }
   </style>
 </head>
-<body class="bg-gradient-to-br from-sky-100 via-cyan-50 to-blue-100 min-h-screen flex items-center justify-center sm:p-4 text-slate-800">
-
-  <!-- App Container: Fullscreen on Mobile, Phone Frame on Desktop -->
-  <div id="app-shell" class="w-full h-[100dvh] sm:h-[840px] sm:max-w-[420px] bg-slate-50 sm:rounded-[2.5rem] sm:shadow-2xl sm:border-[8px] sm:border-slate-900 flex flex-col overflow-hidden relative">
-
-    <!-- Desktop Notch Decoration -->
-    <div class="hidden sm:flex justify-center pt-2 pb-1 bg-white/95">
-      <div class="w-28 h-5 bg-slate-900 rounded-full"></div>
-    </div>
-
-    <!-- Top Header -->
-    <header class="bg-white/95 backdrop-blur-md border-b border-sky-100 px-4 py-3 flex items-center justify-between shrink-0 z-20">
-      <div class="flex items-center gap-2.5">
-        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white shadow-md shadow-sky-200">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <rect x="5" y="2" width="14" height="20" rx="2.5"></rect>
-            <line x1="5" y1="10" x2="19" y2="10"></line>
-            <line x1="9" y1="6" x2="9" y2="7.5"></line>
-            <line x1="9" y1="13" x2="9" y2="16"></line>
-          </svg>
-        </div>
-        <div>
-          <h1 class="text-base font-bold text-slate-900 leading-tight">智能雪櫃</h1>
-          <button id="btn-sync-status" type="button" class="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-sky-600 transition">
-            <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span id="sync-text">準備連線...</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-1.5">
-        <button id="btn-open-db" type="button" class="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-semibold border border-sky-200/80 transition active:scale-95">
-          📚 食品庫
-        </button>
-        <button id="btn-open-dev" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition active:scale-95">
-          ⚙️ 開發者
-        </button>
-      </div>
-    </header>
-
-    <!-- Main Content Area -->
-    <main class="flex-1 overflow-y-auto no-scrollbar pb-24">
-
-      <!-- ==================== MODE 1: INPUT MODE ==================== -->
-      <section id="view-input" class="p-4 space-y-4">
-        <!-- Input Method Tabs -->
-        <div class="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl shadow-sm border border-sky-100">
-          <button type="button" data-input-tab="barcode" class="input-tab-btn py-2.5 px-1 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition bg-sky-500 text-white shadow-sm">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
-              <path d="M7 8v8M10 8v8M14 8v8M17 8v8"/>
-            </svg>
-            <span>掃描 Barcode</span>
-          </button>
-          <button type="button" data-input-tab="ai" class="input-tab-btn py-2.5 px-1 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition text-slate-600 hover:bg-sky-50">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-              <circle cx="12" cy="13" r="4"/>
-            </svg>
-            <span>AI 鏡頭辨認</span>
-          </button>
-          <button type="button" data-input-tab="manual" class="input-tab-btn py-2.5 px-1 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition text-slate-600 hover:bg-sky-50">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-            </svg>
-            <span>手動輸入</span>
-          </button>
-        </div>
-
-        <!-- SUB-TAB 1: BARCODE SCANNER -->
+        <!-- SUB-TAB 1: BARCODE SCANNER (UPGRADED ZBAR WASM + QUAGGA2) -->
         <div id="panel-barcode" class="space-y-3">
           <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-100 space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <div>
-                <h2 class="text-sm font-bold text-slate-800">條碼掃描器</h2>
-                <p class="text-[11px] text-slate-500">已鎖定超市條碼 (EAN-13/8, UPC, CODE-128)</p>
+                <h2 class="text-sm font-bold text-slate-800">高準度條碼掃描器</h2>
+                <p class="text-[11px] text-slate-500">ZBar WASM / 原生硬體加速 (EAN-13/8, UPC, CODE-128)</p>
               </div>
-              <button id="btn-toggle-barcode-cam" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold shadow-sm transition active:scale-95">
+              <button id="btn-toggle-barcode-cam" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold shadow-sm transition active:scale-95 shrink-0">
                 開啟鏡頭
               </button>
             </div>
 
-            <!-- Scanner viewport -->
-            <div id="barcode-reader-wrap" class="relative bg-slate-900 rounded-xl overflow-hidden min-h-[190px] flex items-center justify-center">
-              <div id="barcode-reader" class="w-full"></div>
+            <!-- Live Engine Telemetry Bar -->
+            <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-100 text-[11px] font-mono text-slate-600">
+              <span id="bc-engine-status" class="truncate">引擎：待機中</span>
+              <span id="bc-fps-status" class="text-sky-600 font-bold shrink-0 ml-2">已掃描 0 幀</span>
+            </div>
+
+            <!-- Scanner Viewport -->
+            <div id="barcode-reader-wrap" class="relative bg-slate-900 rounded-xl overflow-hidden aspect-[16/10] flex items-center justify-center">
+              <video id="barcode-video" autoplay playsinline muted class="hidden w-full h-full object-cover origin-center transition-transform duration-150"></video>
+
+              <!-- Aiming Reticle & Laser -->
+              <div id="barcode-overlay" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
+                <div class="w-[82%] h-[56%] border-2 border-sky-400/90 rounded-xl relative shadow-[0_0_0_9999px_rgba(15,23,42,0.42)]">
+                  <div class="laser-line absolute left-2 right-2 h-0.5 bg-rose-500 shadow-[0_0_8px_#f43f5e]"></div>
+                  <span class="absolute -bottom-6 left-0 right-0 text-center text-[10px] text-sky-200 font-medium">請將條碼水平置於框內（離太近可拉動下方變焦）</span>
+                </div>
+              </div>
+
               <div id="barcode-placeholder" class="text-center p-4 text-slate-400">
                 <div class="text-3xl mb-1">📷</div>
-                <p class="text-xs">按「開啟鏡頭」掃描食品條碼</p>
-                <p class="text-[11px] text-slate-500 mt-0.5">需於 HTTPS 網址使用手機後置鏡頭</p>
+                <p class="text-xs font-medium text-slate-300">按「開啟鏡頭」實時掃描，或按下方「影相即掃」</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">支援模糊、微斜及超市細條碼高速解碼</p>
               </div>
             </div>
 
+            <!-- Camera Controls: Lens Switch, Zoom Slider, Torch, Photo Capture -->
+            <div id="bc-cam-controls" class="hidden space-y-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+              <div class="flex items-center gap-2">
+                <select id="bc-camera-select" class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 truncate">
+                  <option value="">預設後置鏡頭</option>
+                </select>
+                <button id="btn-bc-torch" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold border border-amber-200">
+                  🔦 補光燈
+                </button>
+              </div>
+              <div class="flex items-center gap-2.5 px-1">
+                <span class="text-[11px] font-semibold text-slate-600 shrink-0">🔍 變焦放大</span>
+                <input id="bc-zoom-slider" type="range" min="1" max="3" step="0.1" value="1" class="flex-1 accent-sky-500 h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+                <span id="bc-zoom-label" class="text-[11px] font-mono font-bold text-sky-600 w-8 text-right">1.0x</span>
+              </div>
+            </div>
+
+            <!-- Photo Instant Decode Button (100% Macro Focus Guarantee) -->
+            <div class="flex gap-2">
+              <label class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold text-center cursor-pointer transition active:scale-[0.99] flex items-center justify-center gap-1.5">
+                <span>📸 影相即掃（微距自動對焦必中）</span>
+                <input id="input-barcode-photo" type="file" accept="image/*" capture="environment" class="hidden" />
+              </label>
+            </div>
+
             <!-- Quick Test & Manual Barcode Input -->
-            <div class="pt-1 space-y-2">
+            <div class="pt-1 space-y-2 border-t border-slate-100">
               <div class="flex gap-2">
-                <input id="input-barcode-manual" type="text" inputmode="numeric" placeholder="手動輸入或貼上條碼..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400" />
+                <input id="input-barcode-manual" type="text" inputmode="numeric" placeholder="手動輸入或貼上條碼號碼..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400" />
                 <button id="btn-barcode-lookup" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition">
                   查詢
                 </button>
@@ -150,6 +121,116 @@
                   Rockit 蘋果 (9421903788153)
                 </button>
               </div>
+            </div>
+          </div>
+
+          <!-- Barcode Matched Card -->
+          <div id="barcode-result-card" class="hidden bg-white rounded-2xl p-4 shadow-sm border-2 border-sky-400 space-y-3">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[11px] font-bold mb-1">✓ 已對應食品庫</span>
+                <h3 id="bc-food-name" class="text-lg font-bold text-slate-900"></h3>
+                <p id="bc-code-display" class="text-xs text-slate-500 font-mono"></p>
+              </div>
+              <div class="text-right">
+                <span class="text-[11px] text-slate-400 block">參考保存期</span>
+                <span id="bc-shelf-days" class="text-sm font-bold text-sky-600"></span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 bg-sky-50/70 p-3 rounded-xl text-xs">
+              <div>
+                <span class="text-slate-500 block mb-0.5">輸入日期</span>
+                <span id="bc-input-date" class="font-bold text-slate-800"></span>
+              </div>
+              <div>
+                <span class="text-slate-500 block mb-0.5">預計過期日</span>
+                <input id="bc-expiry-date" type="date" class="w-full bg-white border border-sky-200 rounded-lg px-2 py-1 font-bold text-rose-600 text-xs" />
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <div class="flex items-center bg-slate-100 rounded-xl p-1">
+                <button id="bc-qty-minus" type="button" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700 active:scale-95">-</button>
+                <span id="bc-qty-val" class="w-10 text-center font-bold text-slate-900">1</span>
+                <button id="bc-qty-plus" type="button" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700 active:scale-95">+</button>
+              </div>
+              <button id="btn-bc-submit" type="button" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-sm shadow-md shadow-sky-200 transition active:scale-[0.98]">
+                加入雪櫃並同步
+              </button>
+            </div>
+          </div>
+
+          <!-- Barcode Not Found: Map Existing Food OR Register New Food -->
+          <div id="barcode-notfound-card" class="hidden bg-white rounded-2xl p-4 shadow-sm border-2 border-amber-300 space-y-3">
+            <div>
+              <span class="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold mb-1">🎉 成功掃描條碼（食品庫未登記）</span>
+              <p class="text-xs text-slate-600">掃到條碼：<span id="bc-unknown-code" class="font-mono font-bold text-sm text-slate-900 bg-amber-50 px-1.5 py-0.5 rounded"></span></p>
+              <p class="text-[11px] text-slate-500 mt-1">請揀選食品庫現有食物綁定，或直接輸入新食物名稱：</p>
+            </div>
+
+            <div>
+              <label class="text-[11px] font-semibold text-slate-600 block mb-1">快速揀選現有食品庫食物</label>
+              <select id="bc-map-existing-select" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
+                <option value="">-- 或於下方自行輸入新食物名稱 --</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div class="col-span-2">
+                <label class="text-[11px] font-semibold text-slate-600 block mb-1">食物名稱</label>
+                <input id="bc-new-name" type="text" placeholder="例如：維他奶" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-600 block mb-1">保存期(日)</label>
+                <input id="bc-new-days" type="number" min="1" value="7" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              </div>
+            </div>
+            <button id="btn-bc-register" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm transition active:scale-[0.98]">
+              綁定此條碼並立即帶入
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 2: AI CAMERA RECOGNITION -->
+        <div id="panel-ai" class="hidden space-y-3">
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-100 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-sm font-bold text-slate-800">AI 鏡頭辨認食物</h2>
+                <p id="ai-engine-badge" class="text-[11px] text-sky-600 font-medium">尚未載入模型（請至開發者模式設定）</p>
+              </div>
+              <button id="btn-toggle-ai-cam" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold shadow-sm transition active:scale-95">
+                開啟 AI 鏡頭
+              </button>
+            </div>
+
+            <div class="relative bg-slate-900 rounded-xl overflow-hidden aspect-[4/3] flex items-center justify-center">
+              <video id="ai-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+              <img id="ai-uploaded-preview" alt="AI Preview" class="hidden w-full h-full object-contain bg-slate-950" />
+              <div id="ai-placeholder" class="text-center p-4 text-slate-400">
+                <div class="text-3xl mb-1">🤖</div>
+                <p class="text-xs">支援 Teachable Machine 或內置 KNN 模型</p>
+                <p class="text-[11px] text-slate-500 mt-1">請先按右上角「⚙️ 開發者」載入或訓練模型</p>
+              </div>
+              <!-- Live Prediction Overlay -->
+              <div id="ai-overlay" class="hidden absolute bottom-2 left-2 right-2 bg-slate-900/80 backdrop-blur-sm text-white px-3 py-2 rounded-xl flex items-center justify-between">
+                <div>
+                  <span class="text-[10px] text-sky-300 block">辨認結果</span>
+                  <span id="ai-live-label" class="text-sm font-bold">辨認中...</span>
+                </div>
+                <span id="ai-live-conf" class="text-xs font-mono bg-sky-500/30 text-sky-200 px-2 py-1 rounded-lg">0%</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-ai-capture" type="button" disabled class="py-2.5 rounded-xl bg-slate-200 text-slate-400 font-bold text-xs transition disabled:cursor-not-allowed">
+                鎖定鏡頭食物
+              </button>
+              <label class="py-2.5 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs text-center cursor-pointer transition">
+                🖼️ 上載相片辨認
+                <input id="input-ai-photo" type="file" accept="image/*" class="hidden" />
+              </label>
             </div>
           </div>
 
@@ -620,9 +701,20 @@
       currentMode: 'input',
       currentInputTab: 'barcode',
       currentFilter: 'all',
-      // Barcode state
-      html5QrCode: null,
+      // Upgraded Multi-Engine Barcode State
       isBarcodeCamOn: false,
+      bcStream: null,
+      bcDetector: null,
+      bcEngineName: '',
+      bcScanTimer: null,
+      bcFrameCount: 0,
+      bcZoom: 1,
+      bcHwZoomSupported: false,
+      bcTorchOn: false,
+      bcDeviceId: '',
+      bcLastCandidate: '',
+      bcCandidateStreak: 0,
+      bcCanvas: null,
       bcSelectedFood: null,
       bcQty: 1,
       // AI state
@@ -783,6 +875,7 @@
         renderInventory();
         renderFoodDbList();
         populateTrainSelect();
+        populateBarcodeMapSelect();
         setSyncStatus('connected', '已連接 Google Sheet');
         if (!silent) showToast('已從 Google Sheet 同步最新資料', 'success');
         return true;
@@ -867,13 +960,90 @@
     }
 
     // =========================================================================
-    // 5. BARCODE SCANNER (LOCKED FORMATS + RECTANGULAR QRBOX + STRING TRIM)
+    // 5. HIGH-ACCURACY 1D BARCODE ENGINE (NATIVE / ZBAR WASM / QUAGGA2)
     // =========================================================================
+    const SUPPORTED_BARCODE_FORMATS = [
+      'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'
+    ];
+
+    // Clean barcode string from Google Sheet formatting artifacts (.0, quotes, spaces)
+    function cleanBarcodeStr(val) {
+      return String(val || '')
+        .trim()
+        .replace(/^'+/, '')
+        .replace(/\.0+$/, '')
+        .replace(/\s+/g, '');
+    }
+
+    // Validate standard EAN-13 / EAN-8 / UPC-A GTIN Checksum
+    function isValidGtinChecksum(code) {
+      if (!/^\d+$/.test(code)) return false;
+      if (![8, 12, 13, 14].includes(code.length)) return false;
+      const digits = code.split('').map(Number);
+      const checkDigit = digits.pop();
+      let sum = 0;
+      const len = digits.length;
+      for (let i = 0; i < len; i++) {
+        // From right to left, odd positions * 3, even * 1
+        const weight = ((len - 1 - i) % 2 === 0) ? 3 : 1;
+        sum += digits[i] * weight;
+      }
+      const calc = (10 - (sum % 10)) % 10;
+      return calc === checkDigit;
+    }
+
+    // Beep feedback via Web Audio API + Haptic vibration
+    function playScanBeep() {
+      try {
+        if (navigator.vibrate) navigator.vibrate(80);
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1046.5, ctx.currentTime); // C6 crisp beep
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.15);
+      } catch (e) {}
+    }
+
+    // Smart matching handling leading zero differences between UPC-A (12) and EAN-13 (13)
+    function findFoodByBarcode(rawCode) {
+      const code = cleanBarcodeStr(rawCode);
+      if (!code) return null;
+      const stripped = code.replace(/^0+/, '');
+
+      return state.foodDb.find(f => {
+        const dbCode = cleanBarcodeStr(f.barcode);
+        if (!dbCode) return false;
+        if (dbCode === code) return true;
+        // Handle 12-digit UPC vs 13-digit EAN with leading 0
+        if (/^\d+$/.test(code) && /^\d+$/.test(dbCode)) {
+          if (dbCode.replace(/^0+/, '') === stripped && stripped.length >= 7) {
+            return true;
+          }
+        }
+        return false;
+      }) || null;
+    }
+
+    function populateBarcodeMapSelect() {
+      const sel = document.getElementById('bc-map-existing-select');
+      if (!sel) return;
+      sel.innerHTML = '<option value="">-- 或於下方自行輸入新食物名稱 --</option>' +
+        state.foodDb.map((f, idx) => `<option value="${idx}">${f.name}（保存期 ${f.days} 日）</option>`).join('');
+    }
+
     function lookupBarcode(rawCode) {
-      const code = String(rawCode || '').trim();
+      const code = cleanBarcodeStr(rawCode);
       if (!code) return;
 
-      const matched = state.foodDb.find(f => String(f.barcode || '').trim() === code);
+      const matched = findFoodByBarcode(code);
       const resCard = document.getElementById('barcode-result-card');
       const notFoundCard = document.getElementById('barcode-notfound-card');
 
@@ -893,12 +1063,342 @@
         showToast(`成功對應：${matched.name}`, 'success');
       } else {
         state.bcSelectedFood = null;
+        populateBarcodeMapSelect();
         document.getElementById('bc-unknown-code').textContent = code;
         document.getElementById('bc-new-name').value = '';
         document.getElementById('bc-new-days').value = '7';
         resCard.classList.add('hidden');
         notFoundCard.classList.remove('hidden');
-        showToast(`找不到條碼 ${code}，可直接登記新食物`, 'warning');
+        showToast(`已掃到條碼 ${code}（請綁定食物）`, 'warning');
+      }
+    }
+
+    // Initialize Best Available Barcode Decoder:
+    // 1. Native BarcodeDetector (with 1D format check)
+    // 2. ZBar WebAssembly BarcodeDetector Polyfill (barcodeDetectorPolyfill)
+    // 3. Quagga2 Canvas Fallback
+    async function initBarcodeEngine() {
+      if (state.bcDetector || state.bcEngineName === 'Quagga2') return;
+
+      // Check Native BarcodeDetector first
+      if ('BarcodeDetector' in window) {
+        try {
+          const supported = await window.BarcodeDetector.getSupportedFormats();
+          if (supported.includes('ean_13')) {
+            state.bcDetector = new window.BarcodeDetector({
+              formats: SUPPORTED_BARCODE_FORMATS.filter(f => supported.includes(f))
+            });
+            state.bcEngineName = '原生硬體 BarcodeDetector';
+            return;
+          }
+        } catch (e) {}
+      }
+
+      // Check ZBar WASM Polyfill (exposed as window.barcodeDetectorPolyfill or BarcodeDetectorPolyfill)
+      const polyfillNS = window.barcodeDetectorPolyfill || window.BarcodeDetectorPolyfill;
+      const PolyfillClass = polyfillNS ? (polyfillNS.BarcodeDetectorPolyfill || polyfillNS.BarcodeDetector || polyfillNS) : null;
+      if (typeof PolyfillClass === 'function') {
+        try {
+          state.bcDetector = new PolyfillClass({ formats: SUPPORTED_BARCODE_FORMATS });
+          state.bcEngineName = 'ZBar WASM 高速引擎';
+          return;
+        } catch (e) {
+          console.warn('ZBar WASM init error:', e);
+        }
+      }
+
+      // Fallback to Quagga2
+      if (typeof Quagga !== 'undefined') {
+        state.bcEngineName = 'Quagga2 一維引擎';
+        return;
+      }
+
+      throw new Error('條碼引擎仍在下載中，請等 2 秒再按');
+    }
+
+    // Decode a canvas frame using either BarcodeDetector (Native/WASM) or Quagga2
+    async function decodeCanvasFrame(canvas) {
+      if (state.bcDetector) {
+        const barcodes = await state.bcDetector.detect(canvas);
+        if (barcodes && barcodes.length > 0) {
+          for (const b of barcodes) {
+            const val = cleanBarcodeStr(b.rawValue);
+            if (val.length >= 6) return val;
+          }
+        }
+        return null;
+      }
+
+      if (typeof Quagga !== 'undefined') {
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        return new Promise((resolve) => {
+          Quagga.decodeSingle({
+            src: dataUrl,
+            numOfWorkers: 0,
+            locate: true,
+            inputStream: { size: Math.max(canvas.width, canvas.height) },
+            decoder: {
+              readers: ['ean_reader', 'ean_8_reader', 'upc_reader', 'upc_e_reader', 'code_128_reader']
+            }
+          }, (result) => {
+            if (result && result.codeResult && result.codeResult.code) {
+              resolve(cleanBarcodeStr(result.codeResult.code));
+            } else {
+              resolve(null);
+            }
+          });
+        });
+      }
+      return null;
+    }
+
+    async function populateCameraList() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter(d => d.kind === 'videoinput');
+        const sel = document.getElementById('bc-camera-select');
+        if (cams.length === 0) return;
+        sel.innerHTML = cams.map((c, idx) => {
+          const label = c.label || `鏡頭 ${idx + 1}`;
+          const selected = c.deviceId === state.bcDeviceId ? 'selected' : '';
+          return `<option value="${c.deviceId}" ${selected}>${label}</option>`;
+        }).join('');
+      } catch (e) {}
+    }
+
+    async function toggleBarcodeCamera(preferredDeviceId = '') {
+      if (state.isBarcodeCamOn && !preferredDeviceId) {
+        stopBarcodeCamera();
+        return;
+      }
+      if (state.isBarcodeCamOn && preferredDeviceId) {
+        stopBarcodeCamera();
+      }
+
+      const btn = document.getElementById('btn-toggle-barcode-cam');
+      const video = document.getElementById('barcode-video');
+      const placeholder = document.getElementById('barcode-placeholder');
+      const overlay = document.getElementById('barcode-overlay');
+      const controls = document.getElementById('bc-cam-controls');
+      const torchBtn = document.getElementById('btn-bc-torch');
+
+      try {
+        document.getElementById('bc-engine-status').textContent = '引擎：正在啟動鏡頭與解碼器...';
+        await initBarcodeEngine();
+
+        const videoConstraints = preferredDeviceId
+          ? { deviceId: { exact: preferredDeviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+          : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: false
+        });
+
+        state.bcStream = stream;
+        const track = stream.getVideoTracks()[0];
+        const settings = track.getSettings ? track.getSettings() : {};
+        state.bcDeviceId = settings.deviceId || preferredDeviceId || '';
+
+        // Enable continuous autofocus & detect hardware zoom/torch capabilities
+        state.bcHwZoomSupported = false;
+        state.bcTorchOn = false;
+        torchBtn.classList.add('hidden');
+
+        if (track.getCapabilities) {
+          try {
+            const caps = track.getCapabilities();
+            const adv = {};
+            if (caps.focusMode && caps.focusMode.includes('continuous')) {
+              adv.focusMode = 'continuous';
+            }
+            if (caps.zoom) {
+              state.bcHwZoomSupported = true;
+              const slider = document.getElementById('bc-zoom-slider');
+              slider.min = caps.zoom.min || 1;
+              slider.max = Math.min(caps.zoom.max || 3, 4);
+              slider.step = caps.zoom.step || 0.1;
+            }
+            if (caps.torch) {
+              torchBtn.classList.remove('hidden');
+            }
+            if (Object.keys(adv).length > 0) {
+              await track.applyConstraints({ advanced: [adv] });
+            }
+          } catch (e) {}
+        }
+
+        video.srcObject = stream;
+        await video.play();
+
+        await populateCameraList();
+
+        // Reset zoom UI
+        state.bcZoom = 1;
+        document.getElementById('bc-zoom-slider').value = '1';
+        document.getElementById('bc-zoom-label').textContent = '1.0x';
+        video.style.transform = 'scale(1)';
+
+        placeholder.classList.add('hidden');
+        video.classList.remove('hidden');
+        overlay.classList.remove('hidden');
+        controls.classList.remove('hidden');
+
+        state.isBarcodeCamOn = true;
+        state.bcFrameCount = 0;
+        state.bcLastCandidate = '';
+        state.bcCandidateStreak = 0;
+
+        btn.textContent = '關閉鏡頭';
+        btn.classList.remove('bg-sky-500', 'hover:bg-sky-600');
+        btn.classList.add('bg-rose-500', 'hover:bg-rose-600');
+
+        const resText = video.videoWidth ? `${video.videoWidth}x${video.videoHeight}` : 'HD';
+        document.getElementById('bc-engine-status').textContent = `${state.bcEngineName} (${resText})`;
+
+        startBarcodeScanLoop();
+      } catch (err) {
+        console.error('Barcode Camera Error:', err);
+        document.getElementById('bc-engine-status').textContent = '引擎：開啟鏡頭失敗';
+        showToast(err.message || '無法開啟鏡頭，請確認 HTTPS 並允許相機權限', 'error');
+      }
+    }
+
+    function stopBarcodeCamera() {
+      if (state.bcScanTimer) {
+        clearTimeout(state.bcScanTimer);
+        state.bcScanTimer = null;
+      }
+      if (state.bcStream) {
+        state.bcStream.getTracks().forEach(t => t.stop());
+        state.bcStream = null;
+      }
+      state.isBarcodeCamOn = false;
+
+      const video = document.getElementById('barcode-video');
+      video.srcObject = null;
+      video.classList.add('hidden');
+      video.style.transform = 'scale(1)';
+
+      document.getElementById('barcode-overlay').classList.add('hidden');
+      document.getElementById('bc-cam-controls').classList.add('hidden');
+      document.getElementById('barcode-placeholder').classList.remove('hidden');
+
+      const btn = document.getElementById('btn-toggle-barcode-cam');
+      btn.textContent = '開啟鏡頭';
+      btn.classList.remove('bg-rose-500', 'hover:bg-rose-600');
+      btn.classList.add('bg-sky-500', 'hover:bg-sky-600');
+      document.getElementById('bc-engine-status').textContent = '引擎：待機中';
+    }
+
+    function startBarcodeScanLoop() {
+      if (!state.bcCanvas) {
+        state.bcCanvas = document.createElement('canvas');
+      }
+      const video = document.getElementById('barcode-video');
+      const canvas = state.bcCanvas;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+      const scanStep = async () => {
+        if (!state.isBarcodeCamOn || !state.bcStream) return;
+
+        if (video.readyState >= 2 && video.videoWidth > 0) {
+          try {
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            // Apply digital center crop if software zoom > 1, plus horizontal barcode band focus
+            const zoomFactor = state.bcHwZoomSupported ? 1 : (state.bcZoom || 1);
+            const cropW = Math.floor((vw * 0.88) / zoomFactor);
+            const cropH = Math.floor((vh * 0.62) / zoomFactor);
+            const sx = Math.floor((vw - cropW) / 2);
+            const sy = Math.floor((vh - cropH) / 2);
+
+            const targetW = Math.min(1280, cropW);
+            const targetH = Math.floor(cropH * (targetW / cropW));
+            canvas.width = targetW;
+            canvas.height = targetH;
+            ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, targetW, targetH);
+
+            state.bcFrameCount++;
+            document.getElementById('bc-fps-status').textContent = `已掃描 ${state.bcFrameCount} 幀`;
+
+            const code = await decodeCanvasFrame(canvas);
+            if (code) {
+              // Confirm immediately if valid GTIN checksum, otherwise require 2 matching frames
+              const validChecksum = isValidGtinChecksum(code);
+              if (validChecksum || state.bcLastCandidate === code) {
+                playScanBeep();
+                document.getElementById('input-barcode-manual').value = code;
+                stopBarcodeCamera();
+                lookupBarcode(code);
+                return;
+              } else {
+                state.bcLastCandidate = code;
+              }
+            }
+          } catch (err) {
+            console.warn('Frame scan warning:', err);
+          }
+        }
+
+        if (state.isBarcodeCamOn) {
+          state.bcScanTimer = setTimeout(scanStep, 110);
+        }
+      };
+
+      scanStep();
+    }
+
+    // Instant Photo Barcode Decode (Native Phone Camera Autofocus -> Multi-scale Decode)
+    async function handlePhotoBarcodeScan(file) {
+      if (!file) return;
+      showToast('正在高精度解析相片中的條碼...', 'info');
+      try {
+        await initBarcodeEngine();
+        const imgUrl = URL.createObjectURL(file);
+        const img = new Image();
+        await new Promise((res, rej) => {
+          img.onload = res;
+          img.onerror = rej;
+          img.src = imgUrl;
+        });
+
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+
+        // Pass 1: Full image scaled to 1600px max
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        canvas.width = Math.floor(img.width * scale);
+        canvas.height = Math.floor(img.height * scale);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        let code = await decodeCanvasFrame(canvas);
+
+        // Pass 2: Center 65% crop at full detail (if barcode is small in center)
+        if (!code) {
+          const cw = Math.floor(img.width * 0.65);
+          const ch = Math.floor(img.height * 0.65);
+          const sx = Math.floor((img.width - cw) / 2);
+          const sy = Math.floor((img.height - ch) / 2);
+          const s2 = Math.min(1, 1400 / Math.max(cw, ch));
+          canvas.width = Math.floor(cw * s2);
+          canvas.height = Math.floor(ch * s2);
+          ctx.drawImage(img, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
+          code = await decodeCanvasFrame(canvas);
+        }
+
+        URL.revokeObjectURL(imgUrl);
+
+        if (code) {
+          playScanBeep();
+          document.getElementById('input-barcode-manual').value = code;
+          if (state.isBarcodeCamOn) stopBarcodeCamera();
+          lookupBarcode(code);
+        } else {
+          showToast('相片未能辨識出條碼，請確保條碼清晰且光線充足再試', 'error');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast(`相片解碼失敗：${err.message}`, 'error');
       }
     }
 
@@ -1312,9 +1812,151 @@
       });
 
       // Barcode controls
-      document.getElementById('btn-toggle-barcode-cam').addEventListener('click', toggleBarcodeCamera);
+      document.getElementById('btn-toggle-barcode-cam').addEventListener('click', () => toggleBarcodeCamera());
+      document.getElementById('bc-camera-select').addEventListener('change', (e) => {
+        if (e.target.value) toggleBarcodeCamera(e.target.value);
+      });
+      document.getElementById('bc-zoom-slider').addEventListener('input', async (e) => {
+        const z = parseFloat(e.target.value) || 1;
+        state.bcZoom = z;
+        document.getElementById('bc-zoom-label').textContent = `${z.toFixed(1)}x`;
+        const video = document.getElementById('barcode-video');
+        if (state.bcHwZoomSupported && state.bcStream) {
+          try {
+            const track = state.bcStream.getVideoTracks()[0];
+            await track.applyConstraints({ advanced: [{ zoom: z }] });
+            video.style.transform = 'scale(1)';
+            return;
+          } catch (err) {}
+        }
+        video.style.transform = `scale(${z})`;
+      });
+      document.getElementById('btn-bc-torch').addEventListener('click', async () => {
+        if (!state.bcStream) return;
+        try {
+          const track = state.bcStream.getVideoTracks()[0];
+          state.bcTorchOn = !state.bcTorchOn;
+          await track.applyConstraints({ advanced: [{ torch: state.bcTorchOn }] });
+        } catch (err) {
+          showToast('此鏡頭不支援切換補光燈', 'warning');
+        }
+      });
+      document.getElementById('input-barcode-photo').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handlePhotoBarcodeScan(file);
+        e.target.value = '';
+      });
+      document.getElementById('bc-map-existing-select').addEventListener('change', (e) => {
+        const idx = e.target.value;
+        if (idx === '') return;
+        const f = state.foodDb[Number(idx)];
+        if (f) {
+          document.getElementById('bc-new-name').value = f.name;
+          document.getElementById('bc-new-days').value = f.days;
+        }
+      });
       document.getElementById('btn-barcode-lookup').addEventListener('click', () => {
         lookupBarcode(document.getElementById('input-barcode-manual').value);
+      });
+      document.querySelectorAll('.btn-test-barcode').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const code = btn.dataset.testBarcode;
+          document.getElementById('input-barcode-manual').value = code;
+          lookupBarcode(code);
+        });
+      });
+      document.getElementById('bc-qty-minus').addEventListener('click', () => {
+        state.bcQty = Math.max(1, state.bcQty - 1);
+        document.getElementById('bc-qty-val').textContent = state.bcQty;
+      });
+      document.getElementById('bc-qty-plus').addEventListener('click', () => {
+        state.bcQty++;
+        document.getElementById('bc-qty-val').textContent = state.bcQty;
+      });
+      document.getElementById('btn-bc-submit').addEventListener('click', async () => {
+        if (!state.bcSelectedFood) return;
+        await addFoodToFridge({
+          name: state.bcSelectedFood.name,
+          inputDate: document.getElementById('bc-input-date').textContent,
+          qty: state.bcQty,
+          expiryDate: document.getElementById('bc-expiry-date').value
+        });
+        document.getElementById('barcode-result-card').classList.add('hidden');
+      });
+      document.getElementById('btn-bc-register').addEventListener('click', () => {
+        const code = cleanBarcodeStr(document.getElementById('bc-unknown-code').textContent);
+        const name = document.getElementById('bc-new-name').value.trim();
+        const days = parseInt(document.getElementById('bc-new-days').value, 10) || 7;
+        if (!name) {
+          showToast('請揀選或輸入食物名稱', 'warning');
+          return;
+        }
+        const existing = state.foodDb.find(f => f.name === name);
+        if (existing) {
+          existing.barcode = code;
+          existing.days = days;
+        } else {
+          state.foodDb.unshift({ name, days, barcode: code });
+        }
+        saveLocal();
+        renderFoodDbList();
+        populateTrainSelect();
+        populateBarcodeMapSelect();
+        lookupBarcode(code);
+      });
+
+      // AI controls (Live camera + Photo upload recognition)
+      document.getElementById('btn-toggle-ai-cam').addEventListener('click', () => {
+        document.getElementById('ai-uploaded-preview').classList.add('hidden');
+        toggleAiCamera();
+      });
+      document.getElementById('input-ai-photo').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        if (!state.aiEngine) {
+          showToast('請先於「⚙️ 開發者」載入 Teachable Machine 或訓練內置模型', 'warning');
+          return;
+        }
+        stopAiCamera();
+        const imgEl = document.getElementById('ai-uploaded-preview');
+        const url = URL.createObjectURL(file);
+        imgEl.onload = async () => {
+          document.getElementById('ai-placeholder').classList.add('hidden');
+          imgEl.classList.remove('hidden');
+          document.getElementById('ai-overlay').classList.remove('hidden');
+          try {
+            let bestLabel = '';
+            let bestConf = 0;
+            if (state.aiEngine === 'tm' && state.tmModel) {
+              const preds = await state.tmModel.predict(imgEl);
+              preds.sort((a, b) => b.probability - a.probability);
+              if (preds[0]) {
+                bestLabel = preds[0].className;
+                bestConf = Math.round(preds[0].probability * 100);
+              }
+            } else if (state.aiEngine === 'knn' && state.knnClassifier && state.knnClassifier.getNumClasses() > 0) {
+              const activation = state.mobilenetModel.infer(imgEl, true);
+              const result = await state.knnClassifier.predictClass(activation);
+              activation.dispose();
+              bestLabel = result.label;
+              bestConf = Math.round((result.confidences[result.label] || 0) * 100);
+            }
+            if (bestLabel) {
+              state.aiLatestLabel = bestLabel;
+              document.getElementById('ai-live-label').textContent = bestLabel;
+              document.getElementById('ai-live-conf').textContent = `${bestConf}%`;
+              const captureBtn = document.getElementById('btn-ai-capture');
+              captureBtn.disabled = false;
+              captureBtn.className = 'py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition active:scale-[0.98]';
+              showToast(`AI 相片辨認：${bestLabel} (${bestConf}%)`, 'success');
+            }
+          } catch (err) {
+            showToast('相片辨認失敗', 'error');
+          }
+          URL.revokeObjectURL(url);
+        };
+        imgEl.src = url;
       });
       document.querySelectorAll('.btn-test-barcode').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1599,6 +2241,7 @@
       renderInventory();
       renderFoodDbList();
       populateTrainSelect();
+      populateBarcodeMapSelect();
       fetchFromGoogleSheet(true);
     });
   </script>
